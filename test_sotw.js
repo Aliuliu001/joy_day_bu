@@ -1258,6 +1258,32 @@ console.log('\n=== T47: Tin GV gom đúng tài liệu từng bé + giữ nguồn
   ok(ss.getSheetByName('DỮ LIỆU KỸ THUẬT').isSheetHidden(), 'Nguồn GV chỉ nằm trong tab kỹ thuật ẩn');
 }
 
+console.log('\n=== T50: Tin GV luôn dùng bản tài liệu đã chốt ===');
+{
+  STATE.ss = new MockSS(); STATE.alerts.length = 0; STATE.fetches.length = 0;
+  const bao = STATE.ss.insertSheet('BAO_BU'), lich = STATE.ss.insertSheet('LICH_BU');
+  bao.appendRow(['Ngày báo','GV báo','Lớp','Tên bé','Trình độ','Link Canva','Trạng thái','Ca xếp','Ghi chú']);
+  bao.appendRow(['25/11/2026','GV B','S1.006 - Lychee','Đinh Văn Khang','SP1','https://canva.link/old-family','Đã xếp tạm','T4-1 | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh','Family cũ']);
+  lich.appendRow(['Ca','Thứ','Giờ','GV dạy','Tên bé','Lớp','Trình độ','Link Canva','PH xác nhận','Tin nhắn PH','Tin nhắn GV','Đã dạy','Ghi chú','Ngày học','Đã gửi GV lúc','Đã chốt lịch lúc','Ca xếp (chọn)','Mã buổi']);
+  sandbox.taoCaiDatCaDayBu(STATE.ss);
+  const ma = sandbox.layMaBuoiBao(STATE.ss, bao.getRange(2,1,1,9).getValues()[0]);
+  lich.appendRow(['T4-1','Thứ 4','17h30 - 19h00','Mr. Đức Anh','Đinh Văn Khang','S1.006 - Lychee','SP1','https://canva.link/old-family','✅ Đi được','','','','Family cũ','26/11/2026','','','T4-1 | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh',ma]);
+  // GV sửa dữ liệu nguồn sau khi lịch đã tạo; không xoá lịch hay xác nhận PH.
+  bao.getRange(2,6).setValue('https://canva.link/kiem-tra-moi');
+  bao.getRange(2,9).setValue('1) Family - This is my family. 2) Foods - What 3 foods do you like?');
+  eq(sandbox.layMaBuoiBao(STATE.ss, bao.getRange(2,1,1,9).getValues()[0]), ma, 'Đổi Link Canva không làm mất liên kết Mã buổi');
+  sandbox.chotLichTaoTinGV();
+  ok(String(lich.getRange(2,8).getValue()).includes('kiem-tra-moi') && String(lich.getRange(2,13).getValue()).includes('Foods'), 'Chốt GV đồng bộ tài liệu mới từ BAO_BU sang LICH_BU');
+  eq(lich.getRange(2,9).getValue(), '✅ Đi được', 'Đổi tài liệu không làm mất PH xác nhận');
+  sandbox.guiTinChoGV();
+  const sent = STATE.fetches[STATE.fetches.length - 1].text;
+  ok(sent.includes('kiem-tra-moi') && sent.includes('Foods') && !sent.includes('old-family'), 'Telegram gửi đúng bản tài liệu vừa chốt');
+  lich.getRange(2,8).setValue('https://canva.link/sua-sau-chot');
+  sandbox.guiTinChoGV();
+  eq(STATE.fetches.length, 1, 'Sửa tài liệu sau chốt bị chặn, không gửi bản chưa duyệt');
+  ok(lastAlert().includes('chốt lại'), 'Chặn nêu rõ cần chốt lại nội dung');
+}
+
 console.log('\n=== T48: SOTW bảng gọn, chia phần và thiếu ảnh ===');
 {
   const d = {

@@ -1822,7 +1822,10 @@ function guiTinChoGV(force) {
   for (var i = 1; i < data.length; i++) {
     var st = String(data[i][8] || ''), daGui = String(data[i][14] || '');
     if (st.indexOf('✅') < 0 && st.indexOf('Đi được') < 0) continue;
-    if (String(data[i][15] || '').indexOf('GV:') !== 0) { chuaChot++; continue; }
+    var maBuoi=String(data[i][17]||'').trim(), dauHienTai=dauNoiDungGV(data[i]), dauDaChot=layDauNoiDungGV(ss,maBuoi);
+    // Lịch cũ chưa có dấu vẫn gửi theo mốc GV cũ để không kẹt tuần đang chạy.
+    // Từ lần chốt mới trở đi, nội dung sửa sau chốt bắt buộc phải chốt lại.
+    if (String(data[i][15] || '').indexOf('GV:') !== 0 || (dauDaChot && dauDaChot!==dauHienTai)) { chuaChot++; continue; }
     if (!force && daGui) continue;
     var gv=String(data[i][3]||'').trim(), ma=String(data[i][0]||'').trim();
     if (!theoGV[gv]) theoGV[gv] = { cas:[], byCa:{} };
@@ -1834,7 +1837,7 @@ function guiTinChoGV(force) {
   }
   var gvs=Object.keys(theoGV);
   if (!gvs.length) {
-    if (chuaChot) baoXong('Có ' + chuaChot + ' bé PH đã chốt nhưng lịch chưa được chốt nội dung. Bấm 5️⃣ Chốt LICH_BU → tạo tin GV sau khi kiểm tra lại ca/GV/giờ.');
+    if (chuaChot) baoXong('Có ' + chuaChot + ' bé PH đã chốt nhưng nội dung GV chưa được chốt hoặc đã bị sửa. Bấm 5️⃣ Chốt LICH_BU → tạo tin GV để chốt lại nội dung trước khi gửi.');
     else baoXong(force ? 'Chưa có ca nào được chốt ✅.' : 'Không có tin GV mới. Các ca đã chốt đều đã gửi rồi.');
     return;
   }
@@ -2362,19 +2365,24 @@ function lamMoiDanhSachCaXep(khongThongBao) {
 // mã được cất trong tab kỹ thuật ẩn nên GV/quản lý không phải thấy hoặc sửa cột M.
 var TAB_LIEN_KET_BU = 'DỮ LIỆU KỸ THUẬT';
 function taoMaBuoi() { return 'DB-' + new Date().getTime() + '-' + Math.floor(Math.random() * 1000000); }
-function khoaBaoBu(b) { return [String(b[0]||'').trim(),String(b[2]||'').trim(),String(b[3]||'').trim(),String(b[5]||'').trim()].join('|'); }
+// Khóa chỉ nhận diện hồ sơ/buổi, tuyệt đối không chứa Link Canva: GV đổi tài liệu
+// sau khi đã tạo lịch vẫn phải tìm lại đúng Mã buổi cũ.
+function khoaBaoBu(b) { return [String(b[0]||'').trim(),String(b[2]||'').trim(),String(b[3]||'').trim()].join('|'); }
 function layBangLienKetBu(ss) {
   var sh=ss.getSheetByName(TAB_LIEN_KET_BU);
-  if(!sh){ sh=ss.insertSheet(TAB_LIEN_KET_BU); sh.appendRow(['Mã buổi','Khóa BAO_BU','GV nguồn Slide/Ghi chú']); }
+  if(!sh){ sh=ss.insertSheet(TAB_LIEN_KET_BU); sh.appendRow(['Mã buổi','Khóa BAO_BU','GV nguồn Slide/Ghi chú','Dấu nội dung GV đã chốt']); }
   // Nâng cấp bảng kỹ thuật cũ, không thêm cột nào vào BAO_BU/LICH_BU mà GV nhìn thấy.
   if(String(sh.getRange(1,3).getValue()||'').trim() !== 'GV nguồn Slide/Ghi chú') sh.getRange(1,3).setValue('GV nguồn Slide/Ghi chú');
+  if(String(sh.getRange(1,4).getValue()||'').trim() !== 'Dấu nội dung GV đã chốt') sh.getRange(1,4).setValue('Dấu nội dung GV đã chốt');
   try{sh.hideSheet();}catch(e){}
   return sh;
 }
 function layMaBuoiBao(ss, baoRow) {
   var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues(), k=khoaBaoBu(baoRow);
   var nguon=String(baoRow[1]||'').trim(); // B BAO_BU: người đã gửi slide/ghi chú của bé.
-  for(var i=1;i<d.length;i++) if(String(d[i][1]||'')===k) {
+  for(var i=1;i<d.length;i++) if(String(d[i][1]||'')===k || String(d[i][1]||'').indexOf(k+'|')===0) {
+    // Nhận cả khóa cũ có kèm Link Canva để nâng cấp không làm đứt lịch đã tạo.
+    if(String(d[i][1]||'')!==k) sh.getRange(i+1,2).setValue(k);
     // Chỉ bù dữ liệu thiếu cho lịch cũ; không thay nguồn đã ghi của tài liệu.
     if(nguon && !String(d[i][2]||'').trim()) sh.getRange(i+1,3).setValue(nguon);
     return String(d[i][0]||'').trim();
@@ -2387,13 +2395,38 @@ function layGvNguonTaiLieu(ss, maBuoi) {
   for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) return String(d[i][2]||'').trim();
   return '';
 }
+function dauNoiDungGV(r) {
+  // Bao gồm toàn bộ dữ liệu có thể làm tin GV thay đổi; dùng phân cách khó trùng dữ liệu thường.
+  return [r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],r[12],r[13],r[16]].map(chuanKhoaTinGV).join('¦');
+}
+function layDauNoiDungGV(ss, maBuoi) {
+  if(!maBuoi) return '';
+  var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
+  for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) return String(d[i][3]||'').trim();
+  return '';
+}
+function datDauNoiDungGV(ss, maBuoi, dau) {
+  if(!maBuoi) return;
+  var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
+  for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) { sh.getRange(i+1,4).setValue(dau); return; }
+}
+function taiLieuNguonTheoMa(ss, bao, maBuoi) {
+  var dong=dongBaoTheoMa(ss,bao,maBuoi);
+  if(dong<=0) return null;
+  var r=bao.getRange(dong,1,1,9).getValues()[0];
+  return {link:String(r[5]||'').trim(), ghiChu:String(r[8]||'').trim()};
+}
 function dongBaoTheoMa(ss, bao, maBuoi) {
   if (!bao || !maBuoi) return 0;
   var sh=layBangLienKetBu(ss), link=sh.getDataRange().getValues(), k='';
   for(var a=1;a<link.length;a++) if(String(link[a][0]||'').trim()===String(maBuoi).trim()){k=String(link[a][1]||'');break;}
   if(!k)return 0;
   var d=bao.getDataRange().getValues(), found=0;
-  for (var i=1;i<d.length;i++) if(khoaBaoBu(d[i])===k){if(found)return -1;found=i+1;}
+  for (var i=1;i<d.length;i++) {
+    var khoaDong=khoaBaoBu(d[i]);
+    // Khớp cả liên kết cũ có đuôi Link Canva để migration không lẫn/hụt dòng.
+    if(khoaDong===k || k.indexOf(khoaDong+'|')===0){if(found)return -1;found=i+1;}
+  }
   return found;
 }
 function damBaoCotCaLich(ss, lich) {
@@ -2535,12 +2568,26 @@ function kiemTraLichCuoiTruocGui(ss, lich) {
   return loi;
 }
 function chotLichTaoTinGV() {
-  var ss=laySS(), lich=ss.getSheetByName('LICH_BU'); if(!lich){baoXong('Chưa có tab LICH_BU.');return;}
+  var ss=laySS(), lich=ss.getSheetByName('LICH_BU'), bao=ss.getSheetByName('BAO_BU'); if(!lich){baoXong('Chưa có tab LICH_BU.');return;}
   damBaoCotCaLich(ss,lich); var loi=kiemTraLichCuoiTruocGui(ss,lich);
   if(loi.length){baoXong('⚠️ Chưa tạo tin GV vì lịch cuối cần sửa:\n• '+loi.join('\n• '));return;}
-  var d=lich.getDataRange().getValues(), dem=0, luc=Utilities.formatDate(new Date(),'GMT+7','dd/MM HH:mm');
-  for(var i=1;i<d.length;i++){var r=d[i]; if(!String(r[4]||'').trim() || (String(r[8]||'').indexOf('✅')<0 && String(r[8]||'').indexOf('Đi được')<0))continue; var note=String(r[12]||'').trim(); var tin='📚 ['+r[1]+' '+r[2]+'] '+r[3]+' dạy bù: bé '+r[4]+' ('+r[5]+' - '+r[6]+'). Slide: '+(r[7]||'(chưa có link)')+(note?'\n📌 Ghi chú: '+note:''); lich.getRange(i+1,11).setValue(tin); lich.getRange(i+1,15).clearContent(); lich.getRange(i+1,16).setValue('GV: '+luc);dem++;}
-  baoXong('✅ Đã chốt LICH_BU và tạo tin GV cho '+dem+' bé. Chỉ bé PH “✅ Đi được” mới được gửi.');
+  var d=lich.getDataRange().getValues(), dem=0, capNhatTaiLieu=0, luc=Utilities.formatDate(new Date(),'GMT+7','dd/MM HH:mm');
+  for(var i=1;i<d.length;i++){
+    var r=d[i]; if(!String(r[4]||'').trim() || (String(r[8]||'').indexOf('✅')<0 && String(r[8]||'').indexOf('Đi được')<0))continue;
+    // BAO_BU là nguồn GV báo tài liệu. Đồng bộ ngay lúc CHỐT để không lệ thuộc onEdit.
+    var maBuoi=String(r[17]||'').trim(), taiLieu=taiLieuNguonTheoMa(ss,bao,maBuoi);
+    if(taiLieu && (String(r[7]||'').trim()!==taiLieu.link || String(r[12]||'').trim()!==taiLieu.ghiChu)) {
+      lich.getRange(i+1,8).setValue(taiLieu.link); lich.getRange(i+1,13).setValue(taiLieu.ghiChu);
+      r[7]=taiLieu.link; r[12]=taiLieu.ghiChu; capNhatTaiLieu++;
+    }
+    var dau=dauNoiDungGV(r), dauCu=layDauNoiDungGV(ss,maBuoi), note=String(r[12]||'').trim();
+    var tin='📚 ['+r[1]+' '+r[2]+'] '+r[3]+' dạy bù: bé '+r[4]+' ('+r[5]+' - '+r[6]+'). Slide: '+(r[7]||'(chưa có link)')+(note?'\n📌 Ghi chú: '+note:'');
+    lich.getRange(i+1,11).setValue(tin);
+    // Chỉ xoá mốc gửi khi nội dung thật sự đổi; chốt lại cùng nội dung không tạo tin lặp.
+    if(dauCu!==dau) lich.getRange(i+1,15).clearContent();
+    datDauNoiDungGV(ss,maBuoi,dau); lich.getRange(i+1,16).setValue('GV: '+luc); dem++;
+  }
+  baoXong('✅ Đã chốt LICH_BU và tạo tin GV cho '+dem+' bé'+(capNhatTaiLieu ? '; đã lấy tài liệu mới từ BAO_BU cho '+capNhatTaiLieu+' bé' : '')+'. Chỉ bé PH “✅ Đi được” mới được gửi.');
 }
 // Tên cũ giữ cho automation cũ, nhưng dùng đúng quy tắc PH xác nhận của luồng mới.
 function chotLichTaoTin(){ return chotLichTaoTinGV(); }
