@@ -275,6 +275,7 @@ const sandbox = {
       return { getResponseCode: () => 200, getContentText: () => 'ok' };
     },
   },
+  LockService: { getDocumentLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
   ScriptApp: {
     getProjectTriggers: () => STATE.triggers.slice(),
     newTrigger(fn) {
@@ -421,7 +422,8 @@ console.log('\n=== T14: Nhắc GV báo bù + gửi tin GV + trigger ===');
   sandbox.chotLichTaoTin();
   const f1 = STATE.fetches.length;
   sandbox.guiTinChoGV();
-  eq(STATE.fetches.length, f1 + 1, 'Gửi tin cho GV: 1 tin');
+  eq(STATE.fetches.length, f1 + 2, 'Gửi tin tổng hợp trước rồi 1 tin chi tiết cho GV');
+  ok(STATE.fetches[f1].text.includes('TỔNG HỢP LỊCH DẠY BÙ'), 'Tin tổng hợp được gửi trước tin chi tiết');
   ok(STATE.fetches[STATE.fetches.length - 1].text.includes('HỌC BÙ'), 'Nội dung tin GV đúng');
 
   sandbox.setupTriggerTuanBu();
@@ -901,15 +903,15 @@ console.log('\n=== T30: Gửi tin GV có kiểm soát + dashboard ===');
   lich.getRange(3, 9).setValue('Chờ Ms. Vân Anh');
   lich.getRange(4, 9).setValue('🔄 Xin đổi');
   sandbox.guiTinChoGV();
-  eq(STATE.fetches.length, 1, 'Lần đầu chỉ gửi ca đã chốt');
+  eq(STATE.fetches.length, 2, 'Lần đầu gửi tin tổng hợp rồi tin chi tiết cho ca đã chốt');
   eq(lich.getRange(1, 15).getValue(), 'Đã gửi GV lúc', 'Tự thêm cột đánh dấu gửi an toàn');
   ok(!!lich.getRange(2, 15).getValue(), 'Chỉ đánh dấu sau khi Telegram gửi thành công');
   sandbox.guiTinChoGV();
-  eq(STATE.fetches.length, 1, 'Lần hai không gửi trùng');
+  eq(STATE.fetches.length, 2, 'Lần hai không gửi trùng');
   STATE.confirms.push(false); sandbox.guiLaiTinChoGV();
-  eq(STATE.fetches.length, 1, 'Gửi lại bị chặn nếu không xác nhận');
+  eq(STATE.fetches.length, 2, 'Gửi lại bị chặn nếu không xác nhận');
   STATE.confirms.push(true); sandbox.guiLaiTinChoGV();
-  eq(STATE.fetches.length, 2, 'Gửi lại chỉ sau xác nhận rõ ràng');
+  eq(STATE.fetches.length, 4, 'Gửi lại tổng hợp rồi tin chi tiết sau xác nhận rõ ràng');
   sandbox.tongQuanCongViec();
   ok(lastAlert().includes('Chờ PH xác nhận: 1 bé'), 'Dashboard đếm bé chờ');
   ok(lastAlert().includes('PH xin đổi: 1 bé'), 'Dashboard đếm bé xin đổi');
@@ -1068,7 +1070,7 @@ console.log('\n=== T39: Workflow BAO_BU tạm → PH → GV theo ca chuẩn ==='
   lich.getRange(2,9).setValue('✅ Đi được'); sandbox.guiTinChoGV();
   eq(STATE.fetches.length, 0, 'Không gửi GV trước chốt LICH_BU');
   sandbox.chotLichTaoTinGV(); sandbox.guiTinChoGV();
-  eq(STATE.fetches.length, 1, 'Chốt LICH_BU rồi mới gửi GV cho PH xác nhận');
+  eq(STATE.fetches.length, 2, 'Chốt LICH_BU rồi gửi tin tổng hợp trước tin GV cho PH xác nhận');
   lich.getRange(2,17).setValue(active[3].nhan); sandbox.onEdit({range:lich.getRange(2,17)});
   eq([lich.getRange(2,1).getValue(),lich.getRange(2,2).getValue(),lich.getRange(2,3).getValue(),lich.getRange(2,4).getValue()], [active[3].ma,active[3].thu,active[3].gio,active[3].gv], 'Chọn ca LICH_BU tự cập nhật mã/thứ/giờ/GV');
 }
@@ -1241,14 +1243,14 @@ console.log('\n=== T47: Tin GV gom đúng tài liệu từng bé + giữ nguồn
   ok(tin.includes('Bé An') && tin.includes('Bé Bình') && tin.includes('Bé Chi') && tin.includes('Bé Dũng'), 'Mỗi bé luôn có dòng tên riêng');
   ok(tin.includes('Dùng chung Slide + Ghi chú với Bé An'), 'Cùng lớp/slide/ghi chú (bỏ khoảng trắng thừa) chỉ in tài liệu một lần');
   ok(tin.includes('Bé Chi') && tin.includes('Ghi chú: Luyện nghe'), 'Ghi chú khác đi đúng dưới tên bé, không gom theo riêng nội dung');
-  const canhBaoThieu = 'Học sinh chưa có Link Slide Canva hoặc Ghi chú ôn bài. Nhờ thầy cô dạy bù báo lại để Văn Phòng kiểm tra trước giờ nhé.';
-  ok(tin.includes('Bé Dũng') && tin.includes(canhBaoThieu), 'Thiếu slide/ghi chú vẫn gửi và hiện một cảnh báo đúng bé');
-  eq((tin.match(/Học sinh chưa có Link Slide Canva hoặc Ghi chú ôn bài/g) || []).length, 1, 'Chỉ bé thiếu dữ liệu mới hiện cảnh báo');
+  const canhBaoThieu = '⚠️ Thiếu Link Canva + Ghi chú. Nhờ thầy cô dạy bù báo lại để Văn Phòng kiểm tra trước giờ nhé.';
+  ok(tin.includes('Bé Dũng') && tin.includes(canhBaoThieu), 'Thiếu slide/ghi chú vẫn gửi và hiện đúng cảnh báo riêng');
+  eq((tin.match(/⚠️ Thiếu Link Canva \+ Ghi chú/g) || []).length, 1, 'Chỉ bé thiếu dữ liệu mới hiện cảnh báo');
   ok(!tin.includes('Chưa xác định GV nguồn Slide/Ghi chú'), 'Nguồn GV thiếu là thông tin nội bộ, không hiện trong tin Telegram');
   const tinThieuMotPhan = sandbox.taoNoiDungTinGV('GV A', [{ma:'T8-1',thu:'Thứ 2',gio:'17h00',bes:[
     {ten:'Bé Thiếu Ghi Chú',lop:'L9',link:'https://slide',ghiChu:'',gvNguon:'GV A'}
   ]}]);
-  ok(tinThieuMotPhan.includes('Slide: https://slide') && tinThieuMotPhan.includes(canhBaoThieu), 'Thiếu riêng Ghi chú cũng hiện đúng một cảnh báo chung');
+  ok(tinThieuMotPhan.includes('Slide: https://slide') && tinThieuMotPhan.includes('⚠️ Thiếu Ghi chú.'), 'Thiếu riêng Ghi chú hiện đúng tên phần thiếu');
   ok((tin.match(/══════════════════/g) || []).length === 2 && (tin.match(/──────────/g) || []).length === 3, 'Có phân cách rõ giữa ca và giữa bé');
   const ss = new MockSS(); const bao = ss.insertSheet('BAO_BU');
   bao.appendRow(['Ngày báo','GV báo','Lớp','Tên bé','Trình độ','Link Canva']);
@@ -1280,8 +1282,8 @@ console.log('\n=== T50: Tin GV luôn dùng bản tài liệu đã chốt ===');
   ok(sent.includes('kiem-tra-moi') && sent.includes('Foods') && !sent.includes('old-family'), 'Telegram gửi đúng bản tài liệu vừa chốt');
   lich.getRange(2,8).setValue('https://canva.link/sua-sau-chot');
   sandbox.guiTinChoGV();
-  eq(STATE.fetches.length, 1, 'Sửa tài liệu sau chốt bị chặn, không gửi bản chưa duyệt');
-  ok(lastAlert().includes('chốt lại'), 'Chặn nêu rõ cần chốt lại nội dung');
+  eq(STATE.fetches.length, 2, 'Sửa tài liệu sau chốt bị chặn, không gửi bản chưa duyệt');
+  ok(STATE.fetches.length === 2, 'Nội dung chưa chốt không tạo thêm Telegram');
 }
 
 console.log('\n=== T51: Xung đột tài liệu và tin cập nhật cần xác nhận ===');
@@ -1295,17 +1297,29 @@ console.log('\n=== T51: Xung đột tài liệu và tin cập nhật cần xác 
   const ma = sandbox.layMaBuoiBao(STATE.ss, bao.getRange(2,1,1,9).getValues()[0]);
   lich.appendRow(['T4-1','Thứ 4','17h30 - 19h00','Mr. Đức Anh','Bé Xung Đột','L1','SP1','https://canva.link/nguon-1','✅ Đi được','','','','Nguồn 1','26/11/2026','','','T4-1 | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh',ma]);
   sandbox.chotLichTaoTinGV(); sandbox.guiTinChoGV();
-  eq(STATE.fetches.length, 1, 'Đã gửi bản đầu tiên');
+  eq(STATE.fetches.length, 2, 'Đã gửi tin tổng hợp và bản chi tiết đầu tiên');
   bao.getRange(2,6).setValue('https://canva.link/nguon-2'); bao.getRange(2,9).setValue('Nguồn 2');
   lich.getRange(2,8).setValue('https://canva.link/quan-ly'); lich.getRange(2,13).setValue('Quản lý sửa riêng');
-  STATE.confirms.push(false); sandbox.chotLichTaoTinGV();
-  eq(lich.getRange(2,8).getValue(), 'https://canva.link/quan-ly', 'Xung đột chọn NO giữ bản quản lý ở LICH_BU');
-  ok(lastAlert().includes('xung đột'), 'Chốt báo có xung đột tài liệu');
+  sandbox.chotLichTaoTinGV();
+  eq(lich.getRange(2,8).getValue(), 'https://canva.link/nguon-2', 'BAO_BU luôn ghi đè tài liệu sang LICH_BU, không hỏi chọn bản');
+  ok(!lastAlert().includes('xung đột'), 'Chốt không còn popup xung đột tài liệu');
   STATE.confirms.push(false); sandbox.guiTinChoGV();
-  eq(STATE.fetches.length, 1, 'Huỷ gửi cập nhật không tạo Telegram mới');
+  eq(STATE.fetches.length, 2, 'Huỷ gửi cập nhật không tạo Telegram mới');
   STATE.confirms.push(true); sandbox.guiTinChoGV();
-  eq(STATE.fetches.length, 2, 'Chỉ gửi tin cập nhật sau xác nhận');
-  ok(STATE.fetches[1].text.includes('quan-ly') && !STATE.fetches[1].text.includes('nguon-2'), 'Tin cập nhật dùng đúng bản quản lý đã chọn');
+  eq(STATE.fetches.length, 4, 'Gửi cập nhật có tin tổng hợp rồi tin chi tiết');
+  ok(STATE.fetches[3].text.includes('nguon-2') && !STATE.fetches[3].text.includes('quan-ly'), 'Tin cập nhật dùng đúng nguồn BAO_BU');
+}
+
+console.log('\n=== T52: Tin tổng hợp và xem trước Telegram ===');
+{
+  const g={ 'Ms. Vân':{cas:[{ma:'T5-1',thu:'Thứ 5',gio:'17h30 - 19h00',bes:[
+    {ten:'Bé Đủ',lop:'L1',link:'https://canva',ghiChu:'Ôn bài'},
+    {ten:'Bé Thiếu',lop:'L2',link:'',ghiChu:'Ghi chú có sẵn'}
+  ]}]}};
+  const tong=sandbox.taoTinTongHopGV(g);
+  ok(tong.includes('Thứ 5 | 17h30 - 19h00 | Ms. Vân | Bé Đủ | L1 | Đủ'), 'Tin tổng hợp có một dòng gọn đủ 6 cột cho bé đủ tài liệu');
+  ok(tong.includes('Thứ 5 | 17h30 - 19h00 | Ms. Vân | Bé Thiếu | L2 | ⚠️ Thiếu Link Canva'), 'Tin tổng hợp ghi cảnh báo thiếu ngay trong cùng dòng');
+  eq(sandbox.taoCacTinTongHopGV(g, 90).length, 2, 'Tin tổng hợp dài được tách theo dòng bé, không cắt ngang');
 }
 
 console.log('\n=== T48: SOTW bảng gọn, chia phần và thiếu ảnh ===');

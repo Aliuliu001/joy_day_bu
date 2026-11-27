@@ -257,6 +257,7 @@ function onOpen() {
       .addItem('7️⃣ Kết tuần mới — tự backup trước (T7-CN)', 'lamMoiTuanMoi')
       .addSeparator()
       .addSubMenu(ui.createMenu('📨 Gửi tin / Nhắc việc')
+        .addItem('👁️ Xem trước tin Telegram cho GV', 'xemTruocTinGV')
         .addItem('🔔 Nhắc GV báo Dạy Bù (T2 sáng)', 'nhacGVBaoBu')
         .addItem('📨 Gửi lại lịch đã chốt cho GV', 'guiLaiTinChoGV')
         .addItem('🏆 Gửi lại SOTW', 'guiSOTWMenu')
@@ -1795,8 +1796,9 @@ function taoNoiDungTinGV(gv, cas) {
       if (duTaiLieu) dauTienTheoTaiLieu[khoa] = b;
       if (b.link) tin += '   Slide: ' + b.link + '\n';
       if (b.ghiChu) tin += '   Ghi chú: ' + b.ghiChu + '\n';
-      // Cảnh báo chỉ dành cho dữ liệu dạy còn thiếu; nguồn GV là dấu kỹ thuật nội bộ.
-      if (!b.link || !b.ghiChu) tin += '   ⚠️ Học sinh chưa có Link Slide Canva hoặc Ghi chú ôn bài. Nhờ thầy cô dạy bù báo lại để Văn Phòng kiểm tra trước giờ nhé.\n';
+      // Cảnh báo chỉ dành cho đúng bé còn thiếu; nguồn GV là dấu kỹ thuật nội bộ.
+      var thieu=thaiTrangTaiLieu(b);
+      if (thieu) tin += '   '+thieu+'. Nhờ thầy cô dạy bù báo lại để Văn Phòng kiểm tra trước giờ nhé.\n';
     });
   });
   return tin.trim();
@@ -1812,58 +1814,74 @@ function tachTinGVTheoCa(gv, cas) {
   if (current.length) chunks.push(taoNoiDungTinGV(gv, current));
   return chunks;
 }
+function taoCacTinTongHopGV(gvs, gioiHan) {
+  var max=gioiHan||3800, header='📋 TỔNG HỢP LỊCH DẠY BÙ\nThứ | Giờ | GV dạy | Tên bé | Lớp | Tài liệu', phan=[], hien=[header];
+  Object.keys(gvs||{}).sort().forEach(function(gv){ (gvs[gv].cas||[]).forEach(function(c){ (c.bes||[]).forEach(function(b){
+    var dong=[c.thu,c.gio,gv,b.ten,b.lop||'(chưa có lớp)',thaiTrangTaiLieu(b)||'Đủ'].join(' | ');
+    if(hien.join('\n').length+dong.length+1>max && hien.length>1){phan.push(hien.join('\n'));hien=[header];}
+    hien.push(dong);
+  }); }); });
+  if(hien.length>1)phan.push(hien.join('\n'));
+  return phan.map(function(t,i){return phan.length>1 ? t.replace('📋 TỔNG HỢP LỊCH DẠY BÙ','📋 TỔNG HỢP LỊCH DẠY BÙ — Phần '+(i+1)+'/'+phan.length) : t;});
+}
+function taoTinTongHopGV(gvs) { return taoCacTinTongHopGV(gvs, 999999).join('\n'); }
+function tomTatThayDoiCa(c) {
+  return c.bes.map(function(b){
+    var cu=b.linkDaGui||'(trống)', moi=b.link||'(trống)', gcCu=b.ghiChuDaGui||'(trống)', gcMoi=b.ghiChu||'(trống)', doi=[];
+    if(cu!==moi) doi.push('Slide: '+cu+' → '+moi);
+    if(gcCu!==gcMoi) doi.push('Ghi chú: '+gcCu+' → '+gcMoi);
+    return b.ten+(doi.length ? ' ['+doi.join('; ')+']' : '');
+  }).join('\n  • ');
+}
 function guiTinChoGV(force) {
-  var ss = laySS(), lich = ss.getSheetByName('LICH_BU'), bao=ss.getSheetByName('BAO_BU');
-  if (!lich || !bao) { baoXong('Chưa có tab LICH_BU hoặc BAO_BU.'); return; }
-  damBaoCotCaLich(ss,lich);
-  if (String(lich.getRange(1, 15).getValue() || '').trim() !== 'Đã gửi GV lúc') lich.getRange(1, 15).setValue('Đã gửi GV lúc').setFontWeight('bold').setBackground('#F6F3EE');
-  if (String(lich.getRange(1, 16).getValue() || '').trim() !== 'Đã chốt lịch lúc') lich.getRange(1, 16).setValue('Đã chốt lịch lúc').setFontWeight('bold').setBackground('#F6F3EE');
-  var data = lich.getDataRange().getValues(), theoGV = {}, chuaChot = 0;
-  for (var i = 1; i < data.length; i++) {
-    var st = String(data[i][8] || ''), daGui = String(data[i][14] || '');
-    if (st.indexOf('✅') < 0 && st.indexOf('Đi được') < 0) continue;
-    var maBuoi=String(data[i][17]||'').trim(), dauHienTai=dauNoiDungGV(data[i]), dauDaChot=layDauNoiDungGV(ss,maBuoi);
-    // Lịch cũ chưa có dấu vẫn gửi theo mốc GV cũ để không kẹt tuần đang chạy.
-    // Từ lần chốt mới trở đi, nội dung sửa sau chốt bắt buộc phải chốt lại.
-    if (String(data[i][15] || '').indexOf('GV:') !== 0 || (dauDaChot && dauDaChot!==dauHienTai)) { chuaChot++; continue; }
-    if (!force && daGui) continue;
-    var gv=String(data[i][3]||'').trim(), ma=String(data[i][0]||'').trim();
-    if (!theoGV[gv]) theoGV[gv] = { cas:[], byCa:{} };
-    var ca=theoGV[gv].byCa[ma];
-    if (!ca) { ca={ma:ma,thu:data[i][1],gio:data[i][2],bes:[],rows:[],coGuiTruoc:false}; theoGV[gv].byCa[ma]=ca; theoGV[gv].cas.push(ca); }
-    var maBuoi=String(data[i][17]||'').trim();
-    // Marker cũ có thể đã xóa khi chốt lại; dấu đã gửi mới nói đây có phải tin cập nhật hay không.
-    if(daGui || !!layDauDaGuiGV(ss,maBuoi)) ca.coGuiTruoc=true;
-    ca.bes.push({ten:data[i][4],lop:data[i][5],td:data[i][6],link:String(data[i][7]||'').trim(),ghiChu:String(data[i][12]||'').trim(),gvNguon:layGvNguonTaiLieu(ss,maBuoi)});
-    ca.rows.push(i+1);
-  }
-  var gvs=Object.keys(theoGV);
-  if (!gvs.length) {
-    if (chuaChot) baoXong('Có ' + chuaChot + ' bé PH đã chốt nhưng nội dung GV chưa được chốt hoặc đã bị sửa. Bấm 5️⃣ Chốt LICH_BU → tạo tin GV để chốt lại nội dung trước khi gửi.');
-    else baoXong(force ? 'Chưa có ca nào được chốt ✅.' : 'Không có tin GV mới. Các ca đã chốt đều đã gửi rồi.');
-    return;
-  }
-  var caCapNhat=[];
-  gvs.forEach(function(gv){ theoGV[gv].cas.forEach(function(c){ if(c.coGuiTruoc) caCapNhat.push(gv+' — ca '+c.ma+' ('+c.bes.map(function(b){return b.ten;}).join(', ')+')'); }); });
-  if(caCapNhat.length && !xacNhan('⚠️ Đây là TIN CẬP NHẬT cho GV vì nội dung đã thay đổi sau lần gửi trước:\n• '+caCapNhat.join('\n• ')+'\n\nAnh đã chốt lại và kiểm tra nội dung. Gửi bản cập nhật này?')) {
-    baoXong('Đã hủy gửi tin cập nhật. Không có Telegram nào được gửi.'); return;
-  }
-  var dem=0, luc=Utilities.formatDate(new Date(), 'GMT+7', 'dd/MM HH:mm'), canhBao=[];
-  gvs.forEach(function(gv) {
-    var group=theoGV[gv], chunks=tachTinGVTheoCa(gv,group.cas), guiDu=true;
-    chunks.forEach(function(tin) { if (!guiTelegram(tin)) guiDu=false; });
-    if (!guiDu) return; // Chỉ đánh dấu khi TOÀN BỘ ca của GV đã gửi thành công.
-    var rows=[]; group.cas.forEach(function(c){rows=rows.concat(c.rows);});
-    rows.forEach(function(r) {
-      lich.getRange(r,15).setValue(luc);
-      var hang=lich.getRange(r,1,1,18).getValues()[0], maDaGui=String(hang[17]||'').trim();
-      datDauDaGuiGV(ss,maDaGui,dauNoiDungGV(hang));
+  var lock=moKhoaGuiTinGV();
+  if(!lock){ baoXong('⏳ Hệ thống đang gửi lịch cho GV. Anh chờ xong rồi bấm lại, để tránh gửi trùng.'); return; }
+  try {
+    var ss = laySS(), lich = ss.getSheetByName('LICH_BU'), bao=ss.getSheetByName('BAO_BU');
+    if (!lich || !bao) { baoXong('Chưa có tab LICH_BU hoặc BAO_BU.'); return; }
+    damBaoCotCaLich(ss,lich);
+    var data = lich.getDataRange().getValues(), theoGV = {}, chuaChot = 0, dangGui=[];
+    for (var i = 1; i < data.length; i++) {
+      var st=String(data[i][8]||''), daGui=String(data[i][14]||''), maBuoi=String(data[i][17]||'').trim();
+      if (st.indexOf('✅') < 0 && st.indexOf('Đi được') < 0) continue;
+      var dauHienTai=dauNoiDungGV(data[i]), dauDaChot=layDauNoiDungGV(ss,maBuoi), trangThai=layTrangThaiGuiGV(ss,maBuoi);
+      if(trangThai.indexOf('ĐANG GỬI')===0){ dangGui.push(data[i][4]+' ('+data[i][0]+')'); continue; }
+      if (String(data[i][15] || '').indexOf('GV:') !== 0 || (dauDaChot && dauDaChot!==dauHienTai)) { chuaChot++; continue; }
+      if (!force && daGui) continue;
+      var gv=String(data[i][3]||'').trim(), ma=String(data[i][0]||'').trim();
+      if (!theoGV[gv]) theoGV[gv] = { cas:[], byCa:{} };
+      var ca=theoGV[gv].byCa[ma];
+      if (!ca) { ca={ma:ma,thu:data[i][1],gio:data[i][2],bes:[],rows:[],coGuiTruoc:false}; theoGV[gv].byCa[ma]=ca; theoGV[gv].cas.push(ca); }
+      if(daGui || !!layDauDaGuiGV(ss,maBuoi)) ca.coGuiTruoc=true;
+      var tt=layBangLienKetBu(ss).getDataRange().getValues(), linkDaGui='', ghiChuDaGui='';
+      for(var q=1;q<tt.length;q++) if(String(tt[q][0]||'')===maBuoi){linkDaGui=String(tt[q][9]||'');ghiChuDaGui=String(tt[q][10]||'');break;}
+      ca.bes.push({ten:data[i][4],lop:data[i][5],td:data[i][6],link:String(data[i][7]||'').trim(),ghiChu:String(data[i][12]||'').trim(),linkDaGui:linkDaGui,ghiChuDaGui:ghiChuDaGui});
+      ca.rows.push(i+1);
+    }
+    var gvNames=Object.keys(theoGV);
+    if(dangGui.length){ baoXong('⚠️ Có '+dangGui.length+' bé đang ở trạng thái “đang gửi” do lần trước chưa nhận được phản hồi đầy đủ: '+dangGui.join(', ')+'. Hãy kiểm tra Telegram thủ công, không bấm gửi lại để tránh trùng.'); return; }
+    if (!gvNames.length) { baoXong(chuaChot ? 'Có '+chuaChot+' bé PH đã chốt nhưng nội dung GV chưa được chốt hoặc đã bị sửa. Bấm 5️⃣ Chốt LICH_BU → tạo tin GV trước khi gửi.' : (force ? 'Chưa có ca nào được chốt ✅.' : 'Không có tin GV mới. Các ca đã chốt đều đã gửi rồi.')); return; }
+    var caCapNhat=[];
+    gvNames.forEach(function(gv){theoGV[gv].cas.forEach(function(c){if(c.coGuiTruoc)caCapNhat.push(gv+' — ca '+c.ma+'\n  • '+tomTatThayDoiCa(c));});});
+    if(caCapNhat.length && !xacNhan('⚠️ Đây là TIN CẬP NHẬT. Nội dung đổi so với lần đã gửi:\n• '+caCapNhat.join('\n• ')+'\n\nGửi bản cập nhật này?')) { baoXong('Đã hủy gửi tin cập nhật. Không có Telegram nào được gửi.'); return; }
+    var tongHop=taoCacTinTongHopGV(theoGV); for(var z=0;z<tongHop.length;z++) if(!guiTelegram(tongHop[z])){baoXong('Chưa gửi được tin tổng hợp, nên chưa gửi tin chi tiết cho GV.');return;}
+    var dem=0,luc=Utilities.formatDate(new Date(),'GMT+7','dd/MM HH:mm'),canhBao=[];
+    gvNames.forEach(function(gv){
+      var group=theoGV[gv],rows=[];group.cas.forEach(function(c){rows=rows.concat(c.rows);});
+      rows.forEach(function(r){var hang=lich.getRange(r,1,1,18).getValues()[0];datTrangThaiGuiGV(ss,String(hang[17]||'').trim(),'ĐANG GỬI '+luc,String(hang[7]||''),String(hang[12]||''));});
+      var chunks=tachTinGVTheoCa(gv,group.cas),guiDu=true;
+      for(var k=0;k<chunks.length;k++) if(!guiTelegram(chunks[k])){guiDu=false;break;}
+      if(!guiDu){canhBao.push(gv+' — Telegram có thể đã nhận một phần; trạng thái giữ “đang gửi”, hãy kiểm tra thủ công.');return;}
+      rows.forEach(function(r){var hang=lich.getRange(r,1,1,18).getValues()[0],maDaGui=String(hang[17]||'').trim();lich.getRange(r,15).setValue(luc);datDauDaGuiGV(ss,maDaGui,dauNoiDungGV(hang));datTrangThaiGuiGV(ss,maDaGui,'ĐÃ GỬI '+luc,String(hang[7]||''),String(hang[12]||''));});
+      var loiDongBo=dongBoCaCuoiVeBaoBu(ss,bao,lich,rows,luc); if(loiDongBo.length)canhBao=canhBao.concat(loiDongBo); dem++;
     });
-    var loiDongBo=dongBoCaCuoiVeBaoBu(ss,bao,lich,rows,luc);
-    if(loiDongBo.length) { Logger.log('Đã gửi GV nhưng chưa đồng bộ BAO_BU: '+loiDongBo.join(' | ')); canhBao=canhBao.concat(loiDongBo); }
-    dem++;
-  });
-  baoXong('Đã gửi ' + dem + '/' + gvs.length + ' tin cho GV' + (force ? ' (gửi lại)' : ' mới') + '.' + (canhBao.length ? '\n⚠️ Tin đã gửi nhưng chưa đồng bộ được BAO_BU:\n• '+canhBao.join('\n• ')+'\nKhông gửi lại tin; kiểm tra Mã buổi rồi chạy đồng bộ lại.' : ''));
+    baoXong('Đã gửi tin tổng hợp trước, rồi gửi '+dem+'/'+gvNames.length+' tin chi tiết cho GV'+(force?' (gửi lại)':' mới')+'.'+(canhBao.length?'\n⚠️ '+canhBao.join('\n⚠️ '):''));
+  } finally { try{lock.releaseLock();}catch(e){} }
+}
+function xemTruocTinGV(){
+  var ss=laySS(),lich=ss.getSheetByName('LICH_BU');if(!lich){baoXong('Chưa có tab LICH_BU.');return;}var d=lich.getDataRange().getValues(),g={};
+  for(var i=1;i<d.length;i++){var r=d[i],st=String(r[8]||'');if(!r[4]||(st.indexOf('✅')<0&&st.indexOf('Đi được')<0))continue;var gv=String(r[3]||'').trim(),ma=String(r[0]||'').trim();if(!g[gv])g[gv]={cas:[],byCa:{}};var c=g[gv].byCa[ma];if(!c){c={ma:ma,thu:r[1],gio:r[2],bes:[]};g[gv].byCa[ma]=c;g[gv].cas.push(c);}c.bes.push({ten:r[4],lop:r[5],link:String(r[7]||'').trim(),ghiChu:String(r[12]||'').trim()});}
+  var text=taoTinTongHopGV(g);Object.keys(g).sort().forEach(function(gv){text+='\n\n'+taoNoiDungTinGV(gv,g[gv].cas);});baoXong('👁️ XEM TRƯỚC — chưa gửi Telegram, không đổi dữ liệu:\n\n'+text);
 }
 function guiLaiTinChoGV() { if (xacNhan('Gửi LẠI toàn bộ tin cho các ca đã chốt?')) guiTinChoGV(true); }
 
@@ -2381,9 +2399,9 @@ function taoMaBuoi() { return 'DB-' + new Date().getTime() + '-' + Math.floor(Ma
 function khoaBaoBu(b) { return [String(b[0]||'').trim(),String(b[2]||'').trim(),String(b[3]||'').trim()].join('|'); }
 function layBangLienKetBu(ss) {
   var sh=ss.getSheetByName(TAB_LIEN_KET_BU);
-  if(!sh){ sh=ss.insertSheet(TAB_LIEN_KET_BU); sh.appendRow(['Mã buổi','Khóa BAO_BU','GV nguồn Slide/Ghi chú','Dấu nội dung GV đã chốt','Link đã chốt','Ghi chú đã chốt','Link nguồn đã xem','Ghi chú nguồn đã xem','Dấu nội dung đã gửi']); }
-  // Nâng cấp bảng kỹ thuật cũ, không thêm cột nào vào BAO_BU/LICH_BU mà GV nhìn thấy.
-  var headers=['Mã buổi','Khóa BAO_BU','GV nguồn Slide/Ghi chú','Dấu nội dung GV đã chốt','Link đã chốt','Ghi chú đã chốt','Link nguồn đã xem','Ghi chú nguồn đã xem','Dấu nội dung đã gửi'];
+  // Tab kín: lưu dấu đã chốt/đã gửi và trạng thái gửi, không thêm cột vào hai tab vận hành.
+  var headers=['Mã buổi','Khóa BAO_BU','GV nguồn Slide/Ghi chú','Dấu nội dung GV đã chốt','Link đã chốt','Ghi chú đã chốt','Link nguồn đã xem','Ghi chú nguồn đã xem','Dấu nội dung đã gửi','Link đã gửi','Ghi chú đã gửi','Trạng thái gửi'];
+  if(!sh){ sh=ss.insertSheet(TAB_LIEN_KET_BU); sh.appendRow(headers); }
   for(var h=0;h<headers.length;h++) if(String(sh.getRange(1,h+1).getValue()||'').trim() !== headers[h]) sh.getRange(1,h+1).setValue(headers[h]);
   try{sh.hideSheet();}catch(e){}
   return sh;
@@ -2442,6 +2460,28 @@ function datDauDaGuiGV(ss, maBuoi, dau) {
   if(!maBuoi) return;
   var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
   for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) { sh.getRange(i+1,9).setValue(dau); return; }
+}
+function layTrangThaiGuiGV(ss, maBuoi) {
+  if(!maBuoi) return '';
+  var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
+  for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) return String(d[i][11]||'').trim();
+  return '';
+}
+function datTrangThaiGuiGV(ss, maBuoi, trangThai, linkDaGui, ghiChuDaGui) {
+  if(!maBuoi) return;
+  var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
+  for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) {
+    sh.getRange(i+1,10,1,3).setValues([[linkDaGui||'',ghiChuDaGui||'',trangThai||'']]); return;
+  }
+}
+function moKhoaGuiTinGV() {
+  try { return LockService.getDocumentLock().tryLock(1000); } catch(e) { Logger.log('Không lấy được khóa gửi tin GV: '+e); return false; }
+}
+function thaiTrangTaiLieu(b) {
+  if(!b.link && !b.ghiChu) return '⚠️ Thiếu Link Canva + Ghi chú';
+  if(!b.link) return '⚠️ Thiếu Link Canva';
+  if(!b.ghiChu) return '⚠️ Thiếu Ghi chú';
+  return '';
 }
 function taiLieuNguonTheoMa(ss, bao, maBuoi) {
   var dong=dongBaoTheoMa(ss,bao,maBuoi);
@@ -2611,14 +2651,8 @@ function chotLichTaoTinGV() {
     var maBuoi=String(r[17]||'').trim(), taiLieu=taiLieuNguonTheoMa(ss,bao,maBuoi), trangThai=layTrangThaiTaiLieuGV(ss,maBuoi);
     var linkLich=String(r[7]||'').trim(), ghiChuLich=String(r[12]||'').trim();
     if(taiLieu) {
-      var nguonDoi=!!trangThai && (taiLieu.link!==trangThai.linkNguonDaXem || taiLieu.ghiChu!==trangThai.ghiChuNguonDaXem);
-      var quanLyDoi=!!trangThai && (linkLich!==trangThai.linkDaChot || ghiChuLich!==trangThai.ghiChuDaChot);
-      if(nguonDoi && quanLyDoi && (linkLich!==taiLieu.link || ghiChuLich!==taiLieu.ghiChu)) {
-        // Không âm thầm chọn một phía khi GV và quản lý đều đã sửa sau lần chốt trước.
-        demXungDot++;
-        var layNguon=xacNhan('⚠️ Tài liệu của bé '+r[4]+' đang xung đột.\n\nBAO_BU (GV vừa sửa):\nSlide: '+(taiLieu.link||'(trống)')+'\nGhi chú: '+(taiLieu.ghiChu||'(trống)')+'\n\nLICH_BU (quản lý vừa sửa):\nSlide: '+(linkLich||'(trống)')+'\nGhi chú: '+(ghiChuLich||'(trống)')+'\n\nBấm CÓ để lấy bản BAO_BU; bấm KHÔNG để giữ bản LICH_BU.');
-        if(layNguon) { linkLich=taiLieu.link; ghiChuLich=taiLieu.ghiChu; }
-      } else if(linkLich!==taiLieu.link || ghiChuLich!==taiLieu.ghiChu) { linkLich=taiLieu.link; ghiChuLich=taiLieu.ghiChu; capNhatTaiLieu++; }
+      // BAO_BU là nguồn duy nhất: chốt là luôn ghi đè Link Canva/Ghi chú sang LICH_BU, không hỏi chọn bản.
+      if(linkLich!==taiLieu.link || ghiChuLich!==taiLieu.ghiChu) { linkLich=taiLieu.link; ghiChuLich=taiLieu.ghiChu; capNhatTaiLieu++; }
       if(String(r[7]||'').trim()!==linkLich || String(r[12]||'').trim()!==ghiChuLich) {
         lich.getRange(i+1,8).setValue(linkLich); lich.getRange(i+1,13).setValue(ghiChuLich); r[7]=linkLich; r[12]=ghiChuLich;
       }
