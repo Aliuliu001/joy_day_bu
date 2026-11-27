@@ -1830,8 +1830,10 @@ function guiTinChoGV(force) {
     var gv=String(data[i][3]||'').trim(), ma=String(data[i][0]||'').trim();
     if (!theoGV[gv]) theoGV[gv] = { cas:[], byCa:{} };
     var ca=theoGV[gv].byCa[ma];
-    if (!ca) { ca={ma:ma,thu:data[i][1],gio:data[i][2],bes:[],rows:[]}; theoGV[gv].byCa[ma]=ca; theoGV[gv].cas.push(ca); }
+    if (!ca) { ca={ma:ma,thu:data[i][1],gio:data[i][2],bes:[],rows:[],coGuiTruoc:false}; theoGV[gv].byCa[ma]=ca; theoGV[gv].cas.push(ca); }
     var maBuoi=String(data[i][17]||'').trim();
+    // Marker cũ có thể đã xóa khi chốt lại; dấu đã gửi mới nói đây có phải tin cập nhật hay không.
+    if(daGui || !!layDauDaGuiGV(ss,maBuoi)) ca.coGuiTruoc=true;
     ca.bes.push({ten:data[i][4],lop:data[i][5],td:data[i][6],link:String(data[i][7]||'').trim(),ghiChu:String(data[i][12]||'').trim(),gvNguon:layGvNguonTaiLieu(ss,maBuoi)});
     ca.rows.push(i+1);
   }
@@ -1841,13 +1843,22 @@ function guiTinChoGV(force) {
     else baoXong(force ? 'Chưa có ca nào được chốt ✅.' : 'Không có tin GV mới. Các ca đã chốt đều đã gửi rồi.');
     return;
   }
+  var caCapNhat=[];
+  gvs.forEach(function(gv){ theoGV[gv].cas.forEach(function(c){ if(c.coGuiTruoc) caCapNhat.push(gv+' — ca '+c.ma+' ('+c.bes.map(function(b){return b.ten;}).join(', ')+')'); }); });
+  if(caCapNhat.length && !xacNhan('⚠️ Đây là TIN CẬP NHẬT cho GV vì nội dung đã thay đổi sau lần gửi trước:\n• '+caCapNhat.join('\n• ')+'\n\nAnh đã chốt lại và kiểm tra nội dung. Gửi bản cập nhật này?')) {
+    baoXong('Đã hủy gửi tin cập nhật. Không có Telegram nào được gửi.'); return;
+  }
   var dem=0, luc=Utilities.formatDate(new Date(), 'GMT+7', 'dd/MM HH:mm'), canhBao=[];
   gvs.forEach(function(gv) {
     var group=theoGV[gv], chunks=tachTinGVTheoCa(gv,group.cas), guiDu=true;
     chunks.forEach(function(tin) { if (!guiTelegram(tin)) guiDu=false; });
     if (!guiDu) return; // Chỉ đánh dấu khi TOÀN BỘ ca của GV đã gửi thành công.
     var rows=[]; group.cas.forEach(function(c){rows=rows.concat(c.rows);});
-    rows.forEach(function(r) { lich.getRange(r,15).setValue(luc); });
+    rows.forEach(function(r) {
+      lich.getRange(r,15).setValue(luc);
+      var hang=lich.getRange(r,1,1,18).getValues()[0], maDaGui=String(hang[17]||'').trim();
+      datDauDaGuiGV(ss,maDaGui,dauNoiDungGV(hang));
+    });
     var loiDongBo=dongBoCaCuoiVeBaoBu(ss,bao,lich,rows,luc);
     if(loiDongBo.length) { Logger.log('Đã gửi GV nhưng chưa đồng bộ BAO_BU: '+loiDongBo.join(' | ')); canhBao=canhBao.concat(loiDongBo); }
     dem++;
@@ -2370,10 +2381,10 @@ function taoMaBuoi() { return 'DB-' + new Date().getTime() + '-' + Math.floor(Ma
 function khoaBaoBu(b) { return [String(b[0]||'').trim(),String(b[2]||'').trim(),String(b[3]||'').trim()].join('|'); }
 function layBangLienKetBu(ss) {
   var sh=ss.getSheetByName(TAB_LIEN_KET_BU);
-  if(!sh){ sh=ss.insertSheet(TAB_LIEN_KET_BU); sh.appendRow(['Mã buổi','Khóa BAO_BU','GV nguồn Slide/Ghi chú','Dấu nội dung GV đã chốt']); }
+  if(!sh){ sh=ss.insertSheet(TAB_LIEN_KET_BU); sh.appendRow(['Mã buổi','Khóa BAO_BU','GV nguồn Slide/Ghi chú','Dấu nội dung GV đã chốt','Link đã chốt','Ghi chú đã chốt','Link nguồn đã xem','Ghi chú nguồn đã xem','Dấu nội dung đã gửi']); }
   // Nâng cấp bảng kỹ thuật cũ, không thêm cột nào vào BAO_BU/LICH_BU mà GV nhìn thấy.
-  if(String(sh.getRange(1,3).getValue()||'').trim() !== 'GV nguồn Slide/Ghi chú') sh.getRange(1,3).setValue('GV nguồn Slide/Ghi chú');
-  if(String(sh.getRange(1,4).getValue()||'').trim() !== 'Dấu nội dung GV đã chốt') sh.getRange(1,4).setValue('Dấu nội dung GV đã chốt');
+  var headers=['Mã buổi','Khóa BAO_BU','GV nguồn Slide/Ghi chú','Dấu nội dung GV đã chốt','Link đã chốt','Ghi chú đã chốt','Link nguồn đã xem','Ghi chú nguồn đã xem','Dấu nội dung đã gửi'];
+  for(var h=0;h<headers.length;h++) if(String(sh.getRange(1,h+1).getValue()||'').trim() !== headers[h]) sh.getRange(1,h+1).setValue(headers[h]);
   try{sh.hideSheet();}catch(e){}
   return sh;
 }
@@ -2409,6 +2420,28 @@ function datDauNoiDungGV(ss, maBuoi, dau) {
   if(!maBuoi) return;
   var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
   for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) { sh.getRange(i+1,4).setValue(dau); return; }
+}
+function layTrangThaiTaiLieuGV(ss, maBuoi) {
+  if(!maBuoi) return null;
+  var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
+  for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) return {linkDaChot:String(d[i][4]||'').trim(),ghiChuDaChot:String(d[i][5]||'').trim(),linkNguonDaXem:String(d[i][6]||'').trim(),ghiChuNguonDaXem:String(d[i][7]||'').trim()};
+  return null;
+}
+function datTrangThaiTaiLieuGV(ss, maBuoi, linkDaChot, ghiChuDaChot, linkNguonDaXem, ghiChuNguonDaXem) {
+  if(!maBuoi) return;
+  var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
+  for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) { sh.getRange(i+1,5,1,4).setValues([[linkDaChot,ghiChuDaChot,linkNguonDaXem,ghiChuNguonDaXem]]); return; }
+}
+function layDauDaGuiGV(ss, maBuoi) {
+  if(!maBuoi) return '';
+  var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
+  for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) return String(d[i][8]||'').trim();
+  return '';
+}
+function datDauDaGuiGV(ss, maBuoi, dau) {
+  if(!maBuoi) return;
+  var sh=layBangLienKetBu(ss), d=sh.getDataRange().getValues();
+  for(var i=1;i<d.length;i++) if(String(d[i][0]||'').trim()===String(maBuoi).trim()) { sh.getRange(i+1,9).setValue(dau); return; }
 }
 function taiLieuNguonTheoMa(ss, bao, maBuoi) {
   var dong=dongBaoTheoMa(ss,bao,maBuoi);
@@ -2571,23 +2604,35 @@ function chotLichTaoTinGV() {
   var ss=laySS(), lich=ss.getSheetByName('LICH_BU'), bao=ss.getSheetByName('BAO_BU'); if(!lich){baoXong('Chưa có tab LICH_BU.');return;}
   damBaoCotCaLich(ss,lich); var loi=kiemTraLichCuoiTruocGui(ss,lich);
   if(loi.length){baoXong('⚠️ Chưa tạo tin GV vì lịch cuối cần sửa:\n• '+loi.join('\n• '));return;}
-  var d=lich.getDataRange().getValues(), dem=0, capNhatTaiLieu=0, luc=Utilities.formatDate(new Date(),'GMT+7','dd/MM HH:mm');
+  var d=lich.getDataRange().getValues(), dem=0, capNhatTaiLieu=0, demXungDot=0, luc=Utilities.formatDate(new Date(),'GMT+7','dd/MM HH:mm');
   for(var i=1;i<d.length;i++){
     var r=d[i]; if(!String(r[4]||'').trim() || (String(r[8]||'').indexOf('✅')<0 && String(r[8]||'').indexOf('Đi được')<0))continue;
     // BAO_BU là nguồn GV báo tài liệu. Đồng bộ ngay lúc CHỐT để không lệ thuộc onEdit.
-    var maBuoi=String(r[17]||'').trim(), taiLieu=taiLieuNguonTheoMa(ss,bao,maBuoi);
-    if(taiLieu && (String(r[7]||'').trim()!==taiLieu.link || String(r[12]||'').trim()!==taiLieu.ghiChu)) {
-      lich.getRange(i+1,8).setValue(taiLieu.link); lich.getRange(i+1,13).setValue(taiLieu.ghiChu);
-      r[7]=taiLieu.link; r[12]=taiLieu.ghiChu; capNhatTaiLieu++;
+    var maBuoi=String(r[17]||'').trim(), taiLieu=taiLieuNguonTheoMa(ss,bao,maBuoi), trangThai=layTrangThaiTaiLieuGV(ss,maBuoi);
+    var linkLich=String(r[7]||'').trim(), ghiChuLich=String(r[12]||'').trim();
+    if(taiLieu) {
+      var nguonDoi=!!trangThai && (taiLieu.link!==trangThai.linkNguonDaXem || taiLieu.ghiChu!==trangThai.ghiChuNguonDaXem);
+      var quanLyDoi=!!trangThai && (linkLich!==trangThai.linkDaChot || ghiChuLich!==trangThai.ghiChuDaChot);
+      if(nguonDoi && quanLyDoi && (linkLich!==taiLieu.link || ghiChuLich!==taiLieu.ghiChu)) {
+        // Không âm thầm chọn một phía khi GV và quản lý đều đã sửa sau lần chốt trước.
+        demXungDot++;
+        var layNguon=xacNhan('⚠️ Tài liệu của bé '+r[4]+' đang xung đột.\n\nBAO_BU (GV vừa sửa):\nSlide: '+(taiLieu.link||'(trống)')+'\nGhi chú: '+(taiLieu.ghiChu||'(trống)')+'\n\nLICH_BU (quản lý vừa sửa):\nSlide: '+(linkLich||'(trống)')+'\nGhi chú: '+(ghiChuLich||'(trống)')+'\n\nBấm CÓ để lấy bản BAO_BU; bấm KHÔNG để giữ bản LICH_BU.');
+        if(layNguon) { linkLich=taiLieu.link; ghiChuLich=taiLieu.ghiChu; }
+      } else if(linkLich!==taiLieu.link || ghiChuLich!==taiLieu.ghiChu) { linkLich=taiLieu.link; ghiChuLich=taiLieu.ghiChu; capNhatTaiLieu++; }
+      if(String(r[7]||'').trim()!==linkLich || String(r[12]||'').trim()!==ghiChuLich) {
+        lich.getRange(i+1,8).setValue(linkLich); lich.getRange(i+1,13).setValue(ghiChuLich); r[7]=linkLich; r[12]=ghiChuLich;
+      }
     }
     var dau=dauNoiDungGV(r), dauCu=layDauNoiDungGV(ss,maBuoi), note=String(r[12]||'').trim();
     var tin='📚 ['+r[1]+' '+r[2]+'] '+r[3]+' dạy bù: bé '+r[4]+' ('+r[5]+' - '+r[6]+'). Slide: '+(r[7]||'(chưa có link)')+(note?'\n📌 Ghi chú: '+note:'');
     lich.getRange(i+1,11).setValue(tin);
     // Chỉ xoá mốc gửi khi nội dung thật sự đổi; chốt lại cùng nội dung không tạo tin lặp.
     if(dauCu!==dau) lich.getRange(i+1,15).clearContent();
-    datDauNoiDungGV(ss,maBuoi,dau); lich.getRange(i+1,16).setValue('GV: '+luc); dem++;
+    datDauNoiDungGV(ss,maBuoi,dau);
+    datTrangThaiTaiLieuGV(ss,maBuoi,String(r[7]||'').trim(),String(r[12]||'').trim(),taiLieu ? taiLieu.link : String(r[7]||'').trim(),taiLieu ? taiLieu.ghiChu : String(r[12]||'').trim());
+    lich.getRange(i+1,16).setValue('GV: '+luc); dem++;
   }
-  baoXong('✅ Đã chốt LICH_BU và tạo tin GV cho '+dem+' bé'+(capNhatTaiLieu ? '; đã lấy tài liệu mới từ BAO_BU cho '+capNhatTaiLieu+' bé' : '')+'. Chỉ bé PH “✅ Đi được” mới được gửi.');
+  baoXong('✅ Đã chốt LICH_BU và tạo tin GV cho '+dem+' bé'+(capNhatTaiLieu ? '; đã lấy tài liệu mới từ BAO_BU cho '+capNhatTaiLieu+' bé' : '')+(demXungDot ? '; đã xử lý '+demXungDot+' xung đột tài liệu theo lựa chọn của anh' : '')+'. Chỉ bé PH “✅ Đi được” mới được gửi.');
 }
 // Tên cũ giữ cho automation cũ, nhưng dùng đúng quy tắc PH xác nhận của luồng mới.
 function chotLichTaoTin(){ return chotLichTaoTinGV(); }

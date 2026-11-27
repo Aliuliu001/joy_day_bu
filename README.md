@@ -88,7 +88,13 @@ Chỉ bé `✅ Đi được` mới được tạo/gửi tin GV. Telegram gửi t
 
 **Tin gửi GV:** mỗi bé luôn có tên riêng. Trong cùng ca, máy chỉ ghi “Dùng chung Slide + Ghi chú” khi **cùng lớp, cùng Slide và cùng Ghi chú** (máy bỏ khoảng trắng thừa khi so). Nếu khác Slide/Ghi chú, phần của bé nằm ngay dưới tên bé đó; thiếu một phần vẫn gửi lịch và báo rõ cho GV liên hệ Văn phòng. Một GV có nhiều ca nhận một tin, chia khối từng ca rõ ràng; gửi lại cũng gửi đủ các ca của GV.
 
-**Nguồn tài liệu:** khi tạo lịch, hệ thống lưu kín GV đã báo Slide/Ghi chú trong tab kỹ thuật ẩn, không thêm cột anh/GV phải nhập. Vì vậy nếu GV báo ban đầu là B nhưng ca cuối giao A, A vẫn nhận đúng tài liệu của bé đó. Dấu nguồn này chỉ để hệ thống kiểm tra nội bộ, không hiện trong tin Telegram.
+**Sửa tài liệu trước khi gửi:** BAO_BU là nơi GV cập nhật Slide/Ghi chú. Khi anh bấm **5️⃣ Chốt LICH_BU → tạo tin GV**, hệ thống lấy lại bản mới nhất theo từng Mã buổi, giữ nguyên xác nhận PH. Anh kiểm tra cột **Tin nhắn GV** rồi mới bấm gửi. Nếu tài liệu bị sửa sau khi đã chốt, nút gửi sẽ dừng và yêu cầu chốt lại; không gửi bản chưa kiểm tra.
+
+**Nếu hai bên cùng sửa:** nếu GV đổi tài liệu ở BAO_BU và quản lý cũng đổi riêng tài liệu của cùng bé ở LICH_BU, hệ thống hiện cả hai bản. Bấm **CÓ** để dùng bản BAO_BU, hoặc **KHÔNG** để giữ bản LICH_BU; máy không tự ghi đè.
+
+**Tin cập nhật:** nếu ca đó đã từng gửi GV rồi mà nội dung mới được chốt lại, trước khi gửi Telegram máy hiện rõ GV, ca và các bé bị cập nhật. Chỉ bấm **CÓ** mới gửi tin cập nhật; bấm **KHÔNG** thì không gửi gì. Không đổi nội dung thì không gửi lặp.
+
+**Nguồn tài liệu:** hệ thống lưu kín GV đã báo Slide/Ghi chú và dấu bản đã chốt/đã gửi trong tab kỹ thuật ẩn, không thêm cột anh/GV phải nhập. Vì vậy nếu GV báo ban đầu là B nhưng ca cuối giao A, A vẫn nhận đúng tài liệu của bé đó. Dấu nguồn này chỉ để hệ thống kiểm tra nội bộ, không hiện trong tin Telegram.
 
 ### 8A. Gửi SOTW — bảng gọn, kiểm đủ phần
 

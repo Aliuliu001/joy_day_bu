@@ -1284,6 +1284,30 @@ console.log('\n=== T50: Tin GV luôn dùng bản tài liệu đã chốt ===');
   ok(lastAlert().includes('chốt lại'), 'Chặn nêu rõ cần chốt lại nội dung');
 }
 
+console.log('\n=== T51: Xung đột tài liệu và tin cập nhật cần xác nhận ===');
+{
+  STATE.ss = new MockSS(); STATE.alerts.length = 0; STATE.fetches.length = 0; STATE.confirms.length = 0;
+  const bao = STATE.ss.insertSheet('BAO_BU'), lich = STATE.ss.insertSheet('LICH_BU');
+  bao.appendRow(['Ngày báo','GV báo','Lớp','Tên bé','Trình độ','Link Canva','Trạng thái','Ca xếp','Ghi chú']);
+  bao.appendRow(['25/11/2026','GV B','L1','Bé Xung Đột','SP1','https://canva.link/nguon-1','Đã xếp tạm','T4-1 | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh','Nguồn 1']);
+  lich.appendRow(['Ca','Thứ','Giờ','GV dạy','Tên bé','Lớp','Trình độ','Link Canva','PH xác nhận','Tin nhắn PH','Tin nhắn GV','Đã dạy','Ghi chú','Ngày học','Đã gửi GV lúc','Đã chốt lịch lúc','Ca xếp (chọn)','Mã buổi']);
+  sandbox.taoCaiDatCaDayBu(STATE.ss);
+  const ma = sandbox.layMaBuoiBao(STATE.ss, bao.getRange(2,1,1,9).getValues()[0]);
+  lich.appendRow(['T4-1','Thứ 4','17h30 - 19h00','Mr. Đức Anh','Bé Xung Đột','L1','SP1','https://canva.link/nguon-1','✅ Đi được','','','','Nguồn 1','26/11/2026','','','T4-1 | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh',ma]);
+  sandbox.chotLichTaoTinGV(); sandbox.guiTinChoGV();
+  eq(STATE.fetches.length, 1, 'Đã gửi bản đầu tiên');
+  bao.getRange(2,6).setValue('https://canva.link/nguon-2'); bao.getRange(2,9).setValue('Nguồn 2');
+  lich.getRange(2,8).setValue('https://canva.link/quan-ly'); lich.getRange(2,13).setValue('Quản lý sửa riêng');
+  STATE.confirms.push(false); sandbox.chotLichTaoTinGV();
+  eq(lich.getRange(2,8).getValue(), 'https://canva.link/quan-ly', 'Xung đột chọn NO giữ bản quản lý ở LICH_BU');
+  ok(lastAlert().includes('xung đột'), 'Chốt báo có xung đột tài liệu');
+  STATE.confirms.push(false); sandbox.guiTinChoGV();
+  eq(STATE.fetches.length, 1, 'Huỷ gửi cập nhật không tạo Telegram mới');
+  STATE.confirms.push(true); sandbox.guiTinChoGV();
+  eq(STATE.fetches.length, 2, 'Chỉ gửi tin cập nhật sau xác nhận');
+  ok(STATE.fetches[1].text.includes('quan-ly') && !STATE.fetches[1].text.includes('nguon-2'), 'Tin cập nhật dùng đúng bản quản lý đã chọn');
+}
+
 console.log('\n=== T48: SOTW bảng gọn, chia phần và thiếu ảnh ===');
 {
   const d = {
