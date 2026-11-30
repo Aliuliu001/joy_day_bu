@@ -60,7 +60,7 @@ Hệ thống chỉ đọc danh sách gốc, cập nhật HS mới/lớp mới v�
 **Nếu có đổi GV dạy thay:** mở tab **LOP** (🗂️ Cập nhật dữ liệu phụ → 🗜️ Hiện bảng lớp tham khảo), sửa cột **GV chính** của lớp đó. Khi nhập ở BAO_BU, chọn GV mới thì dropdown sẽ hiện đúng lớp và học sinh của lớp đó; không cần sửa từng bé.
 
 ### 3. CẢ TUẦN — GV nhập liệu (chỉ click & gõ theo mẫu)
-- **Báo bù:** vào BAO_BU → **chọn GV** (ô B) → **chọn Lớp** (ô C) → **chọn Tên bé** (ô D) → gõ trình độ + link Canva. Chọn TÊN BÉ trước cũng được: hệ thống tự điền Lớp + GV báo. Lớp đi đủ → gõ `Không bù` ở cột Tên bé. GV cần dặn dò → ghi ô **Ghi chú** (I).
+- **Báo bù:** vào BAO_BU → **chọn GV** (ô B) → **chọn Lớp** (ô C) → **chọn Tên bé** (ô D) → gõ trình độ + link Canva. Chọn TÊN BÉ trước cũng được: hệ thống tự điền Lớp + GV báo. **Lớp đi đủ:** khuyến nghị ghi đúng `Không bù` tại cột **Ghi chú** (I); không cần nhập tên bé, lớp hay link Canva. Cách cũ ghi `Không bù` tại cột Tên bé vẫn dùng được. Chỉ ghi đúng cụm này, không ghi câu dài như “không bù được ca này”.
 - **Ca đặc biệt (cột K):** chỉ dùng khi một bé phải học ca phát sinh một lần, không thêm vào Cài đặt ca chung. Nhập đúng mẫu: `ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân`. Mã luôn là `ĐB-01`; chỉ đổi Thứ, Giờ, GV. Có thể chọn bất kỳ GV đang hoạt động, ví dụ `Mr. Ngọc`. Khi Gom nhóm, ca này được ưu tiên trước ca thường.
 - **GV dạy bù ưu tiên (cột L):** chỉ chọn khi muốn đổi RIÊNG một bé sang Ms. Vân hoặc Mr. Đức Anh. Để trống = dùng ưu tiên của cả lớp trong sheet CÀI ĐẶT CA DẠY BÙ, nên không cần nhập lặp cho từng bé.
 - **SOTW:** vào **DS HỌC SINH** → chọn tên mình ở ô "GV đang chọn" → **tick ☑** bé SOTW.

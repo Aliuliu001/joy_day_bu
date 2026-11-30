@@ -1895,6 +1895,14 @@ function tongQuanCongViec() {
 }
 
 // ===== NHẮC GV BÁO BÙ =====
+// Chỉ nhận đúng cụm “Không bù”, không nhận câu dài như “không bù được ca này”.
+function laKhongBu(value) {
+  var text = String(value || '').trim().toLowerCase();
+  try { text = text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) {}
+  text = text.replace(/đ/g, 'd').replace(/\s+/g, ' ').replace(/[.!?]+$/g, '').trim();
+  return text === 'khong bu';
+}
+
 function nhacGVBaoBu() {
   var ss = laySS();
   var bao = ss.getSheetByName('BAO_BU');
@@ -1902,9 +1910,12 @@ function nhacGVBaoBu() {
   var data = bao.getDataRange().getValues();
   var daBao = {};
   for (var i = 1; i < data.length; i++) {
-    var gv = (data[i][1] || '').toString().trim();
-    var tenBe = (data[i][3] || '').toString().trim().toLowerCase();
-    if (gv && tenBe) daBao[gv] = 1;
+    var row = data[i];
+    if (laDongMauBaoBu(row)) continue;
+    var gv = String(row[1] || '').trim();
+    var tenBe = String(row[3] || '').trim();
+    var ghiChu = row[8];
+    if (gv && (tenBe || laKhongBu(ghiChu))) daBao[gv] = 1;
   }
   var gvCanBao = GV_LIST.slice(); // Ms. Hồng Anh đã được xoá khỏi GV_LIST.
   var chuaBao = gvCanBao.filter(function (g) { return !daBao[g]; });
@@ -1913,7 +1924,7 @@ function nhacGVBaoBu() {
     tin += 'Cả ' + gvCanBao.length + ' GV đều đã báo ✅ Cảm ơn thầy cô!';
   } else {
     tin += 'GV chưa báo: ' + chuaBao.join(', ')
-      + '\nThầy cô vào tab BAO_BU:\n• Nếu có bé nghỉ: ghi tên bé + lớp + trình độ + link Canva\n• Nếu lớp đi đủ: gõ "Không bù" vào cột Tên bé';
+      + '\nThầy cô vào tab BAO_BU:\n• Nếu có bé nghỉ: ghi tên bé + lớp + trình độ + link Canva\n• Nếu lớp đi đủ: ghi đúng "Không bù" tại cột Ghi chú (không cần tên bé/lớp/link Canva). Cách cũ ghi tại cột Tên bé vẫn dùng được.';
   }
   tin += '\n\n📌 SOTW tuần này: vào tab DS HỌC SINH → chọn tên mình → tick ☑ bé SOTW.';
   if (guiTelegram(tin)) baoXong('Đã gửi tin nhắc vào nhóm Học Bù.');

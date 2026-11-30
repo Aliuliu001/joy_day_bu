@@ -1374,6 +1374,31 @@ console.log('\n=== T49: SOTW chỉ đánh dấu sau khi gửi đủ các phần 
   STATE.failFetchAt = 0; sandbox.taoCacPhanSotw = goc;
 }
 
+console.log('\n=== T53: Nhắc GV — Ghi chú “Không bù” là đã báo ===');
+{
+  STATE.ss = new MockSS(); STATE.alerts.length = 0; STATE.fetches.length = 0;
+  const bao = STATE.ss.insertSheet('BAO_BU');
+  const lich = STATE.ss.insertSheet('LICH_BU');
+  bao.appendRow(['Ngày báo','GV báo','Lớp','Tên bé','Trình độ','Link Canva','Trạng thái','Ca xếp','Ghi chú']);
+  // Đúng tình huống thực tế: không có tên bé/lớp/link Canva, chỉ ghi Không bù tại Ghi chú.
+  bao.appendRow(['','Ms. Nhung','','','','','','','  KHÔNG   BÙ.  ']);
+  bao.appendRow(['','Ms. Uyên Vi','','','','','','','Khong bu']);
+  // Cách cũ vẫn được chấp nhận.
+  bao.appendRow(['','Ms. Vân','L1','Không bù','','','','','']);
+  // Không được nhận nhầm câu tự do có chứa cụm “không bù”.
+  bao.appendRow(['','Mr. Đức Anh','','','','','','','không bù được ca này']);
+  // Dòng mẫu không được tính là một báo thật của Mr. Ngọc.
+  bao.appendRow(['','Mr. Ngọc','L1','Không bù','','','','','(DÒNG MẪU) Ví dụ hướng dẫn']);
+  const baoTruoc = JSON.stringify(bao.rows), lichTruoc = JSON.stringify(lich.rows);
+  sandbox.nhacGVBaoBu();
+  const tin = STATE.fetches[STATE.fetches.length - 1].text;
+  ok(!tin.includes('Ms. Nhung') && !tin.includes('Ms. Uyên Vi') && !tin.includes('Ms. Vân'), 'Không nhắc GV đã báo Không bù ở Ghi chú hoặc cách cũ tại Tên bé');
+  ok(tin.includes('Mr. Đức Anh') && tin.includes('Mr. Ngọc'), 'Vẫn nhắc ghi chú tự do và dòng mẫu không phải báo thật');
+  ok(tin.includes('Ghi chú') && tin.includes('Tên bé'), 'Tin nhắc hướng dẫn cách mới và cách cũ');
+  eq(JSON.stringify(bao.rows), baoTruoc, 'Nhắc GV không sửa dữ liệu BAO_BU');
+  eq(JSON.stringify(lich.rows), lichTruoc, 'Nhắc GV không tạo hay sửa LICH_BU');
+}
+
 console.log('\n============================');
 console.log(`PASS: ${PASS}  FAIL: ${FAIL}`);
 process.exit(FAIL > 0 ? 1 : 0);
