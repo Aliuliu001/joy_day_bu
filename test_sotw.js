@@ -46,6 +46,9 @@ class MockRange {
   getValue() { return this._get(this.r, this.c); }
   setValue(v) { this._set(this.r, this.c, v); return this; }
   setFormula(f) { this._set(this.r, this.c, f); return this; }
+  // API thật của Google Range: ghi chú ô tách khỏi giá trị ô.
+  getNote() { return this.sheet.notes[this.r + ':' + this.c] || ''; }
+  setNote(note) { this.sheet.notes[this.r + ':' + this.c] = String(note || ''); return this; }
   clear() {
     if (this.h === 1 && this.w === 1) { this._set(this.r, this.c, ''); return this; }
     for (let i = 0; i < this.h; i++)
@@ -86,7 +89,7 @@ class MockRange {
 
 class MockSheet {
   constructor(name) {
-    this.name = name; this.id = SHEET_SEQ++; this.rows = []; this.hiddenRows = {};
+    this.name = name; this.id = SHEET_SEQ++; this.rows = []; this.hiddenRows = {}; this.notes = {};
     this.validations = []; this.protectedRanges = []; this.bgRules = []; this.cfRules = [];
   }
   getName() { return this.name; }
@@ -1397,6 +1400,39 @@ console.log('\n=== T53: Nhắc GV — Ghi chú “Không bù” là đã báo ==
   ok(tin.includes('Ghi chú') && tin.includes('Tên bé'), 'Tin nhắc hướng dẫn cách mới và cách cũ');
   eq(JSON.stringify(bao.rows), baoTruoc, 'Nhắc GV không sửa dữ liệu BAO_BU');
   eq(JSON.stringify(lich.rows), lichTruoc, 'Nhắc GV không tạo hay sửa LICH_BU');
+}
+
+console.log('\n=== T54: Ca đặc biệt sai không được đè Ghi chú GV ===');
+{
+  STATE.ss = new MockSS(); STATE.alerts.length = 0; STATE.fetches.length = 0;
+  const bao = STATE.ss.insertSheet('BAO_BU'), lich = STATE.ss.insertSheet('LICH_BU');
+  bao.appendRow(['Ngày báo','GV báo','Lớp','Tên bé','Trình độ','Link Canva','Trạng thái','Ca xếp','Ghi chú','SOTW','Ca đặc biệt','GV dạy bù ưu tiên']);
+  bao.appendRow(['01/12/2026','Ms. Vân','K8','Bé A','SP1','https://slide','Đã xếp tạm','T4-1 | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh','Ôn Unit 5, luyện đọc trang 12','','ĐB-01 | Thứ 4 | 15h30 - 14h00 | Ms. Vân','']);
+  lich.appendRow(['Ca','Thứ','Giờ','GV dạy','Tên bé','Lớp','Trình độ','Link Canva','PH xác nhận','Tin nhắn PH','Tin nhắn GV','Đã dạy','Ghi chú','Ngày học','Đã gửi GV lúc','Đã chốt lịch lúc','Ca xếp (chọn)','Mã buổi']);
+  sandbox.taoCaiDatCaDayBu(STATE.ss);
+  bao.getRange(2,11).setNote('Anh ghi riêng: cần xếp gần ngày kiểm tra.');
+  sandbox.onEdit({range:bao.getRange(2,11)});
+  eq(bao.getRange(2,9).getValue(), 'Ôn Unit 5, luyện đọc trang 12', 'Nhập K sai qua onEdit vẫn giữ nguyên Ghi chú GV');
+  eq(bao.getRange(2,11).getValue(), 'ĐB-01 | Thứ 4 | 15h30 - 14h00 | Ms. Vân', 'Nhập K sai vẫn giữ nguyên nội dung để sửa');
+  eq(bao.getRange(2,7).getValue(), 'Cần sửa ca đặc biệt', 'K sai hiện trạng thái cần sửa');
+  ok(bao.getRange(2,11).getNote().includes('giờ kết thúc phải sau giờ bắt đầu') && bao.getRange(2,11).getNote().includes('Anh ghi riêng'), 'Ô K nêu đúng lỗi giờ và giữ note cá nhân');
+  sandbox.xepLichTam(STATE.ss, bao, lich, true);
+  sandbox.xepLichTam(STATE.ss, bao, lich, true);
+  eq(bao.getRange(2,9).getValue(), 'Ôn Unit 5, luyện đọc trang 12', 'Gom lại nhiều lần không đè Ghi chú GV');
+  eq(lich.getLastRow(), 1, 'K sai không tạo LICH_BU khi gom');
+  sandbox.chotBaoBuTaoLichTinPH();
+  eq(lich.getLastRow(), 1, 'K sai chặn chốt trước khi ghi LICH_BU');
+  ok(lastAlert().includes('Bé A') && lastAlert().includes('giờ kết thúc phải sau giờ bắt đầu'), 'Chặn chốt nêu tên bé và đúng lỗi cần sửa');
+  bao.getRange(2,11).setValue('ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân');
+  sandbox.onEdit({range:bao.getRange(2,11)});
+  eq(bao.getRange(2,8).getValue(), 'ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân', 'Sửa K đúng tự đồng bộ Ca xếp');
+  eq(bao.getRange(2,7).getValue(), 'Đã xếp tạm', 'Sửa K đúng tự bỏ trạng thái lỗi');
+  eq(bao.getRange(2,9).getValue(), 'Ôn Unit 5, luyện đọc trang 12', 'Sửa K đúng vẫn giữ Ghi chú GV');
+  eq(bao.getRange(2,11).getNote(), 'Anh ghi riêng: cần xếp gần ngày kiểm tra.', 'Sửa K đúng chỉ gỡ phần note hệ thống');
+  bao.getRange(2,11).setValue('');
+  sandbox.onEdit({range:bao.getRange(2,11)});
+  eq([bao.getRange(2,7).getValue(), bao.getRange(2,8).getValue()], ['Chờ',''], 'Xóa K đưa dòng nháp về chờ chọn ca thường');
+  eq(bao.getRange(2,9).getValue(), 'Ôn Unit 5, luyện đọc trang 12', 'Xóa K không đụng Ghi chú GV');
 }
 
 console.log('\n============================');

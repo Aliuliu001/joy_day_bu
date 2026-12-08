@@ -199,22 +199,68 @@ function layNgayThu(thu) {
   return layNgayThuBatKy(thu);
 }
 
-// Parse cột "Ca đặc biệt". Form mới: "ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân".
+// Kiểm tra cột "Ca đặc biệt". Form mới: "ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân".
 // Vẫn đọc form cũ để các dòng đã nhập không bị kẹt, nhưng chỉ hướng dẫn form mới.
-function parseCaDacBiet(text) {
-  var s=(text||'').toString().trim(); if(!s) return null;
+function kiemTraCaDacBiet(text) {
+  var s=(text||'').toString().trim();
+  if(!s) return {ok:false,ca:null,errors:['chưa nhập ca đặc biệt']};
   var ma='ĐB-01', thuNhap='', gio='', gv='', m=s.match(/^ĐB-01\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*(.+)$/i);
   if(m){thuNhap=m[1].trim();gio=m[2].trim();gv=m[3].trim();}
   else {
-    m=s.match(/^(T[2-7]|CN|Thứ\s*[2-7]|Chủ\s*nhật)\s+([\d:h\-\s]+)\s+(.+)$/i);
-    if(!m)return null; thuNhap=m[1].trim();gio=m[2].trim();gv=m[3].trim();
+    m=s.match(/^(T[2-7]|CN|Thứ\s*[2-7]|Chủ\s*nhật)\s+([\d:h\-–\s]+)\s+(.+)$/i);
+    if(!m) return {ok:false,ca:null,errors:['cấu trúc chưa đúng mẫu']};
+    thuNhap=m[1].trim();gio=m[2].trim();gv=m[3].trim();
   }
-  // Ca đặc biệt là ngoại lệ một lần: nhận mọi GV đang hoạt động, không chỉ 2 GV xếp tự động.
-  var soThu=thuVietSangSo(thuNhap); if(soThu===null || GV_LIST.indexOf(gv)<0)return null;
+  var errors=[], soThu=thuVietSangSo(thuNhap);
+  if(soThu===null) errors.push('thứ chưa hợp lệ');
+  var gioGon=gio.replace(/\s+/g,' ').trim(), mg=gioGon.match(/^(\d{1,2})[h:](\d{2})\s*[-–]\s*(\d{1,2})[h:](\d{2})$/i);
+  if(!mg) errors.push('giờ phải theo dạng 14h00 - 15h30');
+  else {
+    var bd=parseInt(mg[1],10)*60+parseInt(mg[2],10), kt=parseInt(mg[3],10)*60+parseInt(mg[4],10);
+    if(parseInt(mg[1],10)>23 || parseInt(mg[3],10)>23 || parseInt(mg[2],10)>59 || parseInt(mg[4],10)>59) errors.push('giờ chưa hợp lệ');
+    else if(kt<=bd) errors.push('giờ kết thúc phải sau giờ bắt đầu');
+  }
+  // Ca phát sinh được dùng mọi GV đang hoạt động, không chỉ nhóm GV xếp tự động.
+  if(GV_LIST.indexOf(gv)<0) errors.push('tên GV chưa khớp danh sách đang hoạt động');
+  if(errors.length) return {ok:false,ca:null,errors:errors};
   var tenThu={1:'Thứ 2',2:'Thứ 3',3:'Thứ 4',4:'Thứ 5',5:'Thứ 6',6:'Thứ 7',0:'Chủ nhật'};
-  thuNhap=tenThu[soThu]; gio=gio.replace(/\s+/g,' ').trim();
-  // Form mới giữ giờ kiểu 14h00 cho đồng nhất ca chuẩn; form cũ vẫn được đọc.
-  return {ma:ma,thu:thuNhap,gio:gio,gv:gv,nhan:nhanCaDayBu(ma,thuNhap,gio,gv),dacBiet:true};
+  var ca={ma:ma,thu:tenThu[soThu],gio:gioGon,gv:gv,dacBiet:true};
+  ca.nhan=nhanCaDayBu(ca.ma,ca.thu,ca.gio,ca.gv);
+  return {ok:true,ca:ca,errors:[]};
+}
+function parseCaDacBiet(text) { var kq=kiemTraCaDacBiet(text); return kq.ok ? kq.ca : null; }
+
+var DAU_NOTE_CA_DB='[Hệ thống – Ca đặc biệt]';
+function capNhatNoteHeThongCaDacBiet(o, noiDung) {
+  var cu=''; try{cu=String(o.getNote()||'');}catch(e){}
+  var re=/\n?\[Hệ thống – Ca đặc biệt\][\s\S]*?(?=\n?\[Hệ thống – |$)/g;
+  var giu=cu.replace(re,'').replace(/^\s+|\s+$/g,'');
+  var moi=noiDung ? (giu ? giu+'\n\n' : '')+DAU_NOTE_CA_DB+'\n'+noiDung : giu;
+  try{o.setNote(moi);}catch(e){}
+}
+function moTaLoiCaDacBiet(errors) {
+  return '⚠️ Cần sửa ca đặc biệt: '+(errors||[]).join('; ')+'.\nMẫu: ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân';
+}
+function capNhatCaDacBietBaoBu(ss, bao, dong) {
+  var row=bao.getRange(dong,1,1,11).getValues()[0], nhap=String(row[10]||'').trim(), oK=bao.getRange(dong,11);
+  if(!nhap) {
+    capNhatNoteHeThongCaDacBiet(oK,'');
+    // Chỉ xóa nhãn ĐB do K tạo; không đụng lịch đã chốt/gửi hay ca thường do quản lý chọn.
+    if(parseCaDacBiet(row[7]) && (String(row[6]||'').indexOf('Đã xếp tạm')>=0 || String(row[6]||'')==='Cần sửa ca đặc biệt')) {
+      bao.getRange(dong,8).clearContent(); bao.getRange(dong,7).setValue('Chờ');
+    } else if(String(row[6]||'')==='Cần sửa ca đặc biệt') bao.getRange(dong,7).setValue('Chờ');
+    return {ok:true,clear:true};
+  }
+  var kq=kiemTraCaDacBiet(nhap);
+  if(!kq.ok) {
+    bao.getRange(dong,7).setValue('Cần sửa ca đặc biệt');
+    capNhatNoteHeThongCaDacBiet(oK,moTaLoiCaDacBiet(kq.errors));
+    return kq;
+  }
+  bao.getRange(dong,8).setValue(kq.ca.nhan);
+  bao.getRange(dong,7).setValue('Đã xếp tạm');
+  capNhatNoteHeThongCaDacBiet(oK,'');
+  return kq;
 }
 function timCaTheoNhanHoacDacBiet(ss, nhan) { return timCaTheoNhan(ss,nhan) || parseCaDacBiet(nhan); }
 
@@ -811,23 +857,19 @@ function onEdit(e) {
     // Sheet cũ (chưa nâng cấp) → tự đổi cột sang thứ tự mới ngay khi GV gõ
     chuyenCotMoiBAOBU(sh);
     if (dong < 2) return;
-    var dongHienTai = sh.getRange(dong, 1, 1, 11).getValues()[0];
-    // K là nguồn chuẩn cho ca phát sinh một lần. Chỉ bé thật mới đồng bộ H;
-    // dòng mẫu chỉ để hướng dẫn, tuyệt đối không tự biến H3 thành lịch.
-    if (cot === 11 && !laDongMauBaoBu(dongHienTai)) {
-      var nhapDacBiet = String(dongHienTai[10] || '').trim();
-      var caDacBiet = parseCaDacBiet(nhapDacBiet);
-      if (nhapDacBiet && caDacBiet) {
-        sh.getRange(dong, 8).setValue(caDacBiet.nhan);
-        sh.getRange(dong, 7).setValue('Đã xếp tạm');
-      } else if (nhapDacBiet) {
-        sh.getRange(dong, 8).clearContent();
-        sh.getRange(dong, 7).setValue('Cần sửa ca đặc biệt');
-        sh.getRange(dong, 9).setValue('Ca đặc biệt phải theo mẫu: ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân');
+    // K là nguồn chuẩn cho ca phát sinh một lần. Hỗ trợ dán nhiều ô/nhiều dòng
+    // có giao cột K; lỗi hệ thống chỉ nằm ở trạng thái G + note ô K, không ghi I.
+    var cotCuoi=cot+(e.range.getNumColumns ? e.range.getNumColumns() : 1)-1;
+    if (cot <= 11 && cotCuoi >= 11) {
+      var soDong=e.range.getNumRows ? e.range.getNumRows() : 1;
+      for(var rr=dong;rr<dong+soDong;rr++) {
+        var rowK=sh.getRange(rr,1,1,11).getValues()[0];
+        if(rr>=2 && !laDongMauBaoBu(rowK)) capNhatCaDacBietBaoBu(laySS(),sh,rr);
       }
       datDropdownCaBaoBu(laySS(), sh);
       return;
     }
+    var dongHienTai = sh.getRange(dong, 1, 1, 11).getValues()[0];
     // Chọn nhanh: GV (B) → dropdown Lớp; Lớp (C) → dropdown Tên bé;
     // Tên bé (D) → tự điền Lớp + GV (đảo chiều)
     if (cot === 2 || cot === 3 || cot === 4) apCascading(sh, dong, undefined, cot);
@@ -1185,6 +1227,9 @@ function gomNhom() {
     baoXong('Chưa có sheet. Bấm menu "🔧 Nâng cấp sheet SOTW" (hoặc "Tạo sheet") trước.');
     return;
   }
+  // Không chạy nửa chừng: quét lỗi Ca đặc biệt trước khi đổi ca nháp, tạo lịch hay gửi SOTW.
+  var loiCa=kiemTraCaDacBietTruocKhiTiepTuc(bao);
+  if(loiCa.length){ baoXong(taoThongBaoLoiCaDacBiet(loiCa,'gom nhóm')); return; }
   // Làm mới quy tắc cột H TRƯỚC khi xếp. Các Sheet cũ còn quy tắc chặn
   // tuyệt đối sẽ báo lỗi H3 lúc máy ghi nhãn Ca đặc biệt từ cột K.
   datDropdownCaBaoBu(ss, bao);
@@ -1342,8 +1387,8 @@ function xepLichChinh(ss, bao, lich, daKiemTra) {
   });
 
   beDu.forEach(function (be) {
+    // I là Ghi chú dạy học của GV, không ghi lý do hệ thống vào đây.
     bao.getRange(be.dong, 7).setValue('Tuần sau');
-    bao.getRange(be.dong, 9).setValue('Hết chỗ các ca, tự đẩy sang tuần sau');
   });
 
   toDoCa3TrinhDo(lich);
@@ -2574,20 +2619,37 @@ function xepLichTam(ss, bao, lich, daKiemTra) {
     var duocXuLyDacBiet=!!nhapDacBiet && (st==='' || st==='Chờ' || st.indexOf('Đã xếp tạm')>=0);
     if (!ten || String(row[8]||'').indexOf(DAU_MAU)>=0 || ten.toLowerCase().indexOf('không bù')===0 || (!duocXuLyDacBiet && st && st !== 'Chờ' && st.indexOf('Đã xếp tạm')<0)) continue;
     // K có Ca đặc biệt thì ưu tiên tuyệt đối: không xét ca chuẩn, ghi chính nhãn ĐB sang H.
-    var caDacBiet=parseCaDacBiet(nhapDacBiet);
-    if(nhapDacBiet && !caDacBiet){ bao.getRange(r+1,7).setValue('Cần sửa ca đặc biệt'); bao.getRange(r+1,8).clearContent(); bao.getRange(r+1,9).setValue('Ca đặc biệt phải theo mẫu: ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân'); continue; }
-    if(caDacBiet){ bao.getRange(r+1,7).setValue('Đã xếp tạm'); bao.getRange(r+1,8).setValue(caDacBiet.nhan); stt++; continue; }
+    var kqDacBiet=nhapDacBiet ? kiemTraCaDacBiet(nhapDacBiet) : null, caDacBiet=kqDacBiet && kqDacBiet.ok ? kqDacBiet.ca : null;
+    if(nhapDacBiet && !caDacBiet){ capNhatCaDacBietBaoBu(ss,bao,r+1); continue; }
+    if(caDacBiet){ capNhatCaDacBietBaoBu(ss,bao,r+1); stt++; continue; }
     var uu=String(row[11]||'').trim() || uuTien[String(row[2]||'').trim()] || '';
     var ds=caList.filter(function(c){ return !uu || c.gv===uu; }).concat(caList.filter(function(c){ return uu && c.gv!==uu; }));
     var ca=null;
     for(var j=0;j<ds.length;j++) if((demTheoCa[ds[j].nhan]||0)<ds[j].toiDaBe){ ca=ds[j]; break; }
-    if (!ca) { bao.getRange(r+1,7).setValue('Tuần sau'); bao.getRange(r+1,9).setValue('Hết chỗ các ca đang bật'); du++; continue; }
+    // I là Ghi chú dạy học của GV, không ghi lý do hệ thống vào đây.
+    if (!ca) { bao.getRange(r+1,7).setValue('Tuần sau'); du++; continue; }
     bao.getRange(r+1,7).setValue('Đã xếp tạm'); bao.getRange(r+1,8).setValue(ca.nhan); demTheoCa[ca.nhan]=(demTheoCa[ca.nhan]||0)+1; stt++;
   }
   return 'Đã xếp tạm ' + stt + ' bé trong BAO_BU' + (du ? '; dư '+du+' bé sang tuần sau.' : '.') + '\nQuản lý kiểm tra/đổi cột Ca xếp rồi bấm “Chốt BAO_BU → tạo LICH_BU + Tin PH”.';
 }
+function kiemTraCaDacBietTruocKhiTiepTuc(bao) {
+  var d=bao.getDataRange().getValues(), loi=[];
+  for(var i=1;i<d.length;i++) {
+    var row=d[i], ten=String(row[3]||'').trim(), nhap=String(row[10]||'').trim();
+    if(!ten || laDongMauBaoBu(row) || !nhap) continue;
+    var kq=kiemTraCaDacBiet(nhap);
+    if(!kq.ok) loi.push({dong:i+1,ten:ten,lop:String(row[2]||'').trim(),errors:kq.errors});
+  }
+  return loi;
+}
+function taoThongBaoLoiCaDacBiet(loi, thaoTac) {
+  return '⚠️ Chưa thể '+thaoTac+' vì còn '+loi.length+' ca cần sửa:\n• '+loi.map(function(x){return 'Dòng '+x.dong+' – '+x.ten+(x.lop?' – '+x.lop:'')+': '+x.errors.join('; ')+'.';}).join('\n• ')+'\n\nAnh sửa các ô Ca đặc biệt trên rồi thực hiện lại. Lịch và Ghi chú GV chưa bị thay đổi.';
+}
 function kiemTraCaTruocKhiChot(ss, bao) {
   var d=bao.getDataRange().getValues(), ds=layDanhSachCa(ss), map={}, loi=[];
+  var loiDacBiet=kiemTraCaDacBietTruocKhiTiepTuc(bao);
+  loiDacBiet.forEach(function(x){loi.push('Dòng '+x.dong+' – '+x.ten+(x.lop?' – '+x.lop:'')+': '+x.errors.join('; '));});
+  if(loi.length) return loi;
   ds.forEach(function(c){map[c.nhan]={ca:c,bes:0,td:{}};});
   for(var i=1;i<d.length;i++) {
     if(String(d[i][6]||'').indexOf('Đã xếp tạm')<0) continue;
