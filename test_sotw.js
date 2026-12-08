@@ -1154,7 +1154,7 @@ console.log('\n=== T43: Ca đặc biệt ĐB-01 ưu tiên và đi trọn workflo
   sandbox.taoCaiDatCaDayBu(STATE.ss);
   sandbox.datDropdownCaBaoBu(STATE.ss, bao);
   const validationH = bao.validations.filter(v => v.c === 8 && v.r <= 2 && 2 < v.r + v.h).pop();
-  eq(validationH, undefined, 'Cột H của bé có K ca đặc biệt được miễn dropdown ca thường');
+  ok(!!validationH && validationH.rule.allowInvalid, 'Cột H luôn có gợi ý dropdown nhưng vẫn nhận ca tự nhập');
   const db=sandbox.parseCaDacBiet('ĐB-01 | Thứ 5 | 17h00 - 18h30 | Mr. Ngọc');
   eq([db.ma,db.thu,db.gio,db.gv],['ĐB-01','Thứ 5','17h00 - 18h30','Mr. Ngọc'],'Ca đặc biệt nhận đúng form ĐB-01 với Mr. Ngọc');
   // Mô phỏng copy dòng mẫu: đã mang trạng thái tạm nhưng Ca xếp H còn trống.
@@ -1208,7 +1208,7 @@ console.log('\n=== T44: Trạng thái ON/OFF và làm mới Ca xếp ===');
   ok(lastAlert().includes('ca đang ON'), 'Làm mới thủ công nêu số ca đang ON');
 }
 
-console.log('\n=== T46: H dòng mẫu/ca đặc biệt miễn dropdown, ca thường chỉ nhận ON ===');
+console.log('\n=== T46: H dòng mẫu miễn dropdown, dòng dữ liệu được chọn hoặc nhập ===');
 {
   STATE.ss = new MockSS(); STATE.alerts.length = 0;
   const bao=STATE.ss.insertSheet('BAO_BU'), lich=STATE.ss.insertSheet('LICH_BU');
@@ -1223,8 +1223,8 @@ console.log('\n=== T46: H dòng mẫu/ca đặc biệt miễn dropdown, ca thư�
   const ruleAt = row => bao.validations.filter(v => v.c === 8 && v.r <= row && row < v.r + v.h).pop();
   eq(ruleAt(2), undefined, 'H2 dòng mẫu không có dropdown');
   eq(ruleAt(3), undefined, 'H3 dòng mẫu không có dropdown và không bị tự đổi');
-  eq(ruleAt(4).rule.allowInvalid, false, 'H4 bé ca thường chỉ nhận danh sách ca ON');
-  eq(ruleAt(5), undefined, 'H5 có K ca đặc biệt không có dropdown ca thường');
+  eq(ruleAt(4).rule.allowInvalid, true, 'H4 bé ca thường chọn nhanh hoặc nhập trực tiếp');
+  eq(ruleAt(5).rule.allowInvalid, true, 'H5 dữ liệu cũ vẫn nhận danh sách gợi ý nhưng không bị ép dùng');
   eq([bao.getRange(3,8).getValue(),bao.getRange(5,8).getValue()],['GIỮ NGUYÊN H3','GIỮ NGUYÊN H5'],'Làm mới dropdown không ghi đè H3/H5');
   sandbox.lamMoiDanhSachCaXep();
   eq([bao.getRange(3,8).getValue(),bao.getRange(5,8).getValue()],['GIỮ NGUYÊN H3','GIỮ NGUYÊN H5'],'Nút Làm mới không đổi lịch hoặc giá trị H');
@@ -1402,37 +1402,31 @@ console.log('\n=== T53: Nhắc GV — Ghi chú “Không bù” là đã báo ==
   eq(JSON.stringify(lich.rows), lichTruoc, 'Nhắc GV không tạo hay sửa LICH_BU');
 }
 
-console.log('\n=== T54: Ca đặc biệt sai không được đè Ghi chú GV ===');
+console.log('\n=== T54: Một cột Ca xếp — ca tay, kiểm lỗi và chuyển K cũ an toàn ===');
 {
   STATE.ss = new MockSS(); STATE.alerts.length = 0; STATE.fetches.length = 0;
   const bao = STATE.ss.insertSheet('BAO_BU'), lich = STATE.ss.insertSheet('LICH_BU');
   bao.appendRow(['Ngày báo','GV báo','Lớp','Tên bé','Trình độ','Link Canva','Trạng thái','Ca xếp','Ghi chú','SOTW','Ca đặc biệt','GV dạy bù ưu tiên']);
-  bao.appendRow(['01/12/2026','Ms. Vân','K8','Bé A','SP1','https://slide','Đã xếp tạm','T4-1 | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh','Ôn Unit 5, luyện đọc trang 12','','ĐB-01 | Thứ 4 | 15h30 - 14h00 | Ms. Vân','']);
+  bao.appendRow(['01/12/2026','Ms. Vân','K8','Bé A','SP1','https://slide','','T6-4 | Thứ 6 | 15h30 - 17h30 | Mr. Đức Anh','Ôn Unit 5, luyện đọc trang 12','','ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân','']);
   lich.appendRow(['Ca','Thứ','Giờ','GV dạy','Tên bé','Lớp','Trình độ','Link Canva','PH xác nhận','Tin nhắn PH','Tin nhắn GV','Đã dạy','Ghi chú','Ngày học','Đã gửi GV lúc','Đã chốt lịch lúc','Ca xếp (chọn)','Mã buổi']);
   sandbox.taoCaiDatCaDayBu(STATE.ss);
-  bao.getRange(2,11).setNote('Anh ghi riêng: cần xếp gần ngày kiểm tra.');
-  sandbox.onEdit({range:bao.getRange(2,11)});
-  eq(bao.getRange(2,9).getValue(), 'Ôn Unit 5, luyện đọc trang 12', 'Nhập K sai qua onEdit vẫn giữ nguyên Ghi chú GV');
-  eq(bao.getRange(2,11).getValue(), 'ĐB-01 | Thứ 4 | 15h30 - 14h00 | Ms. Vân', 'Nhập K sai vẫn giữ nguyên nội dung để sửa');
-  eq(bao.getRange(2,7).getValue(), 'Cần sửa ca đặc biệt', 'K sai hiện trạng thái cần sửa');
-  ok(bao.getRange(2,11).getNote().includes('giờ kết thúc phải sau giờ bắt đầu') && bao.getRange(2,11).getNote().includes('Anh ghi riêng'), 'Ô K nêu đúng lỗi giờ và giữ note cá nhân');
+  const caTay=sandbox.kiemTraCaXepTuyChinh(' T6-4 | Thứ 6 | 15:30 - 17:30 | Mr. Đức Anh ');
+  eq([caTay.ok,caTay.ca.ma,caTay.ca.thu,caTay.ca.gio,caTay.ca.gv],[true,'T6-4','Thứ 6','15:30 - 17:30','Mr. Đức Anh'],'Ca tay bốn phần dùng đúng thứ, giờ, GV dù trùng mã danh mục');
+  eq(sandbox.kiemTraCaXepTuyChinh('T6-4 | Thứ 6 | 25h30 - 17h30 | Mr. Đức Anh').ok,false,'Giờ 25h30 bị báo lỗi');
+  eq(sandbox.kiemTraCaXepTuyChinh('T6-4 | Thứ 6 | 17h30 - 15h30 | Mr. Đức Anh').ok,false,'Giờ kết thúc trước bắt đầu bị báo lỗi');
+  sandbox.onEdit({range:bao.getRange(2,8)});
+  eq(bao.getRange(2,7).getValue(),'Đã xếp tạm','Nhập Ca xếp hợp lệ chỉ xếp tạm, chưa gửi tin');
   sandbox.xepLichTam(STATE.ss, bao, lich, true);
-  sandbox.xepLichTam(STATE.ss, bao, lich, true);
-  eq(bao.getRange(2,9).getValue(), 'Ôn Unit 5, luyện đọc trang 12', 'Gom lại nhiều lần không đè Ghi chú GV');
-  eq(lich.getLastRow(), 1, 'K sai không tạo LICH_BU khi gom');
+  eq(bao.getRange(2,8).getValue(),'T6-4 | Thứ 6 | 15h30 - 17h30 | Mr. Đức Anh','Gom nhóm không ghi đè Ca xếp tự nhập');
   sandbox.chotBaoBuTaoLichTinPH();
-  eq(lich.getLastRow(), 1, 'K sai chặn chốt trước khi ghi LICH_BU');
-  ok(lastAlert().includes('Bé A') && lastAlert().includes('giờ kết thúc phải sau giờ bắt đầu'), 'Chặn chốt nêu tên bé và đúng lỗi cần sửa');
-  bao.getRange(2,11).setValue('ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân');
-  sandbox.onEdit({range:bao.getRange(2,11)});
-  eq(bao.getRange(2,8).getValue(), 'ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân', 'Sửa K đúng tự đồng bộ Ca xếp');
-  eq(bao.getRange(2,7).getValue(), 'Đã xếp tạm', 'Sửa K đúng tự bỏ trạng thái lỗi');
-  eq(bao.getRange(2,9).getValue(), 'Ôn Unit 5, luyện đọc trang 12', 'Sửa K đúng vẫn giữ Ghi chú GV');
-  eq(bao.getRange(2,11).getNote(), 'Anh ghi riêng: cần xếp gần ngày kiểm tra.', 'Sửa K đúng chỉ gỡ phần note hệ thống');
-  bao.getRange(2,11).setValue('');
-  sandbox.onEdit({range:bao.getRange(2,11)});
-  eq([bao.getRange(2,7).getValue(), bao.getRange(2,8).getValue()], ['Chờ',''], 'Xóa K đưa dòng nháp về chờ chọn ca thường');
-  eq(bao.getRange(2,9).getValue(), 'Ôn Unit 5, luyện đọc trang 12', 'Xóa K không đụng Ghi chú GV');
+  eq([lich.getRange(2,1).getValue(),lich.getRange(2,2).getValue(),lich.getRange(2,3).getValue(),lich.getRange(2,4).getValue()],['T6-4','Thứ 6','15h30 - 17h30','Mr. Đức Anh'],'Chốt lịch dùng đúng dữ liệu Ca xếp tự nhập');
+  eq(bao.getRange(2,9).getValue(),'Ôn Unit 5, luyện đọc trang 12','Ca tay không làm mất Ghi chú GV');
+  const baoCu=STATE.ss.insertSheet('BAO_CU');
+  baoCu.appendRow(['Ngày báo','GV báo','Lớp','Tên bé','Trình độ','Link Canva','Trạng thái','Ca xếp','Ghi chú','SOTW','Ca đặc biệt']);
+  baoCu.appendRow(['','Ms. Vân','L1','Bé cũ','SP1','','Chờ','','','','ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân']);
+  const chuyen=sandbox.chuyenCaDacBietCuSangCaXep(STATE.ss,baoCu);
+  eq([chuyen.chuyen,baoCu.getRange(2,8).getValue()],[1,'ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân'],'K cũ chỉ chuyển sang H khi H trống');
+  eq(sandbox.chuyenCaDacBietCuSangCaXep(STATE.ss,baoCu).chuyen,0,'Chuyển dữ liệu cũ chạy lại không đổi kết quả');
 }
 
 console.log('\n============================');

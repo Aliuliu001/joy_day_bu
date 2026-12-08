@@ -243,3 +243,15 @@
 - [x] Viết test T40B mô phỏng dòng trùng; test xác nhận không còn Exception và không đồng bộ nhầm.
 - [x] Toàn bộ kiểm thử: **281 PASS / 0 FAIL**; kiểm cú pháp và `git diff --check` sạch.
 - [ ] Cập nhật bằng file Windows, sau đó thử thật 3 Ca đặc biệt trên Sheet trước khi kết luận đã hết lỗi.
+
+## Đợt 11 — Một cột Ca xếp: chọn hoặc nhập trực tiếp ✅ (chưa nghiệm thu trên Sheet thật)
+
+- [x] `CÀI ĐẶT CA DẠY BÙ` chỉ là danh sách ca gợi ý; cột **Ca xếp** nhận cả chọn nhanh và nhập/dán `Mã ca | Thứ | Giờ | GV`.
+- [x] Khi ca nhập tay có cùng mã với danh mục nhưng Thứ/Giờ/GV khác, hệ thống dùng đúng thông tin đã nhập; không tra danh mục để ghi đè.
+- [x] Kiểm tra tối thiểu ngay tại Ca xếp: đủ bốn phần, thứ hợp lệ, giờ hợp lệ và giờ kết thúc sau giờ bắt đầu. Không yêu cầu GV hoặc mã ca phải có trong danh mục.
+- [x] Gom nhóm và Làm mới danh sách giữ nguyên Ca xếp đã chọn/nhập; nhập hợp lệ chỉ xếp tạm, không tự gửi tin.
+- [x] Chốt BAO_BU, lịch cuối LICH_BU và tin GV cùng đọc Ca xếp; đổi lịch sau chốt vẫn đi qua luồng xác nhận hiện có.
+- [x] Cột K **Ca đặc biệt** chỉ dùng chuyển dữ liệu cũ: H trống thì chuyển sang H; H khác K thì giữ H và liệt kê dòng cần đối chiếu; không đụng lịch đã chốt/gửi.
+- [x] Hướng dẫn trong Sheet đã đổi sang quy tắc một cột.
+- [x] Kiểm thử: `node test_sotw.js` = **315 PASS / 0 FAIL**; kiểm cú pháp Code.gs và `git diff --check` sạch.
+- [ ] Cần chạy `D:\CLASP\day_bu\CAP_NHAT_DAY_BU.bat` trên máy Windows, tải lại Google Sheet, rồi thử một dòng ca tay theo mẫu `T6-4 | Thứ 6 | 15h30 - 17h30 | Mr. Đức Anh` trước khi dùng lịch thật.

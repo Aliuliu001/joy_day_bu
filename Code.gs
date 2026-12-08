@@ -230,6 +230,36 @@ function kiemTraCaDacBiet(text) {
 }
 function parseCaDacBiet(text) { var kq=kiemTraCaDacBiet(text); return kq.ok ? kq.ca : null; }
 
+// Ca xếp có thể là ca gợi ý trong Cài đặt hoặc ca quản lý nhập trực tiếp.
+// Ca nhập trực tiếp luôn đủ 4 phần để trở thành dữ liệu độc lập của buổi học;
+// không tra mã rồi ghi đè giờ/GV theo danh mục.
+function kiemTraCaXepTuyChinh(text) {
+  var s=String(text||'').trim();
+  if(!s) return {ok:false,ca:null,errors:['chưa nhập Ca xếp']};
+  var m=s.match(/^\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(.+?)\s*$/);
+  if(!m) return {ok:false,ca:null,errors:['cần đủ Mã ca | Thứ | Giờ | GV']};
+  var ma=m[1].trim(), thuNhap=m[2].trim(), gioNhap=m[3].trim(), gv=m[4].trim(), errors=[];
+  if(!ma) errors.push('thiếu mã ca');
+  if(!gv) errors.push('thiếu giáo viên');
+  var soThu=thuVietSangSo(thuNhap);
+  if(soThu===null) errors.push('thứ chưa hợp lệ');
+  var gioGon=gioNhap.replace(/\s+/g,' ').trim(), mg=gioGon.match(/^(\d{1,2})[h:](\d{2})\s*[-–]\s*(\d{1,2})[h:](\d{2})$/i);
+  if(!mg) errors.push('giờ phải theo dạng 14h00 - 15h30');
+  else {
+    var bd=parseInt(mg[1],10)*60+parseInt(mg[2],10), kt=parseInt(mg[3],10)*60+parseInt(mg[4],10);
+    if(parseInt(mg[1],10)>23 || parseInt(mg[3],10)>23 || parseInt(mg[2],10)>59 || parseInt(mg[4],10)>59) errors.push('giờ chưa hợp lệ');
+    else if(kt<=bd) errors.push('giờ kết thúc phải sau giờ bắt đầu');
+  }
+  if(errors.length) return {ok:false,ca:null,errors:errors};
+  var tenThu={1:'Thứ 2',2:'Thứ 3',3:'Thứ 4',4:'Thứ 5',5:'Thứ 6',6:'Thứ 7',0:'Chủ nhật'};
+  var ca={ma:ma,thu:tenThu[soThu],gio:gioGon,gv:gv,tuyChinh:true};
+  ca.nhan=nhanCaDayBu(ca.ma,ca.thu,ca.gio,ca.gv);
+  return {ok:true,ca:ca,errors:[]};
+}
+function timCaXep(ss, nhan) {
+  return timCaTheoNhan(ss,nhan) || (function(){var kq=kiemTraCaXepTuyChinh(nhan); return kq.ok ? kq.ca : null;})();
+}
+
 var DAU_NOTE_CA_DB='[Hệ thống – Ca đặc biệt]';
 function capNhatNoteHeThongCaDacBiet(o, noiDung) {
   var cu=''; try{cu=String(o.getNote()||'');}catch(e){}
@@ -262,7 +292,47 @@ function capNhatCaDacBietBaoBu(ss, bao, dong) {
   capNhatNoteHeThongCaDacBiet(oK,'');
   return kq;
 }
-function timCaTheoNhanHoacDacBiet(ss, nhan) { return timCaTheoNhan(ss,nhan) || parseCaDacBiet(nhan); }
+// Tên cũ giữ để các luồng cũ cùng đọc một nguồn Ca xếp.
+function timCaTheoNhanHoacDacBiet(ss, nhan) { return timCaXep(ss,nhan); }
+
+function moTaLoiCaXep(errors) {
+  return '⚠️ Cần sửa Ca xếp: '+(errors||[]).join('; ')+'.\nMẫu: T6-4 | Thứ 6 | 15h30 - 17h30 | Mr. Đức Anh';
+}
+function capNhatCaXepBaoBu(ss, bao, dong) {
+  var row=bao.getRange(dong,1,1,11).getValues()[0], nhap=String(row[7]||'').trim(), trangThai=String(row[6]||'').trim(), oH=bao.getRange(dong,8);
+  if(!nhap) {
+    capNhatNoteHeThongCaDacBiet(oH,'');
+    if(trangThai==='Cần sửa Ca xếp') bao.getRange(dong,7).setValue('Chờ');
+    return {ok:true,clear:true};
+  }
+  var kq=kiemTraCaXepTuyChinh(nhap);
+  if(!kq.ok) {
+    // Ca gợi ý có thể chỉ là nhãn lịch sử không còn trong danh mục: không chặn lúc sửa,
+    // nhưng chuỗi nhập mới không đủ bốn phần thì không thể tạo lịch.
+    if(!timCaTheoNhan(ss,nhap)) {
+      bao.getRange(dong,7).setValue('Cần sửa Ca xếp');
+      capNhatNoteHeThongCaDacBiet(oH,moTaLoiCaXep(kq.errors));
+    }
+    return kq;
+  }
+  capNhatNoteHeThongCaDacBiet(oH,'');
+  if(trangThai==='' || trangThai==='Chờ' || trangThai==='Cần sửa Ca xếp') bao.getRange(dong,7).setValue('Đã xếp tạm');
+  return kq;
+}
+// Chuyển K cũ một lần an toàn: chỉ bù vào H đang trống, không đụng lịch đã chốt/gửi.
+function chuyenCaDacBietCuSangCaXep(ss, bao) {
+  if(!bao) return {chuyen:0,xungDot:[]};
+  var d=bao.getDataRange().getValues(), chuyen=0, xungDot=[];
+  for(var i=1;i<d.length;i++) {
+    var r=d[i]; if(laDongMauBaoBu(r)) continue;
+    var cu=String(r[10]||'').trim(), hien=String(r[7]||'').trim();
+    if(!cu) continue;
+    var ca=parseCaDacBiet(cu); if(!ca) continue;
+    if(!hien) { bao.getRange(i+1,8).setValue(ca.nhan); if(!String(r[6]||'').trim() || String(r[6]||'')==='Chờ') bao.getRange(i+1,7).setValue('Đã xếp tạm'); chuyen++; }
+    else if(hien!==ca.nhan) xungDot.push('Dòng '+(i+1)+' – '+String(r[3]||'').trim());
+  }
+  return {chuyen:chuyen,xungDot:xungDot};
+}
 
 // Đổi cách viết thứ tiếng Việt sang số ISO: T2=1 … T7=6, CN=0.
 // Không dùng trực tiếp số 4: “Thứ 4” tiếng Việt là Wednesday (3), không phải Thursday (4).
@@ -849,7 +919,7 @@ function onEdit(e) {
       return;
     }
     if (sh.getName() === 'LICH_BU' && cot === 17 && dong >= 2) {
-      var caChon = timCaTheoNhan(laySS(), sh.getRange(dong, 17).getValue());
+      var caChon = timCaXep(laySS(), sh.getRange(dong, 17).getValue());
       if (caChon) datLaiLichSauDoiCa(laySS(), sh, dong, caChon);
       return;
     }
@@ -857,14 +927,14 @@ function onEdit(e) {
     // Sheet cũ (chưa nâng cấp) → tự đổi cột sang thứ tự mới ngay khi GV gõ
     chuyenCotMoiBAOBU(sh);
     if (dong < 2) return;
-    // K là nguồn chuẩn cho ca phát sinh một lần. Hỗ trợ dán nhiều ô/nhiều dòng
-    // có giao cột K; lỗi hệ thống chỉ nằm ở trạng thái G + note ô K, không ghi I.
+    // Ca xếp H là nguồn duy nhất cho ca mới: chọn nhanh hoặc nhập/dán trực tiếp.
+    // K chỉ còn để chuyển dữ liệu cũ, không đè lên H nữa. Lỗi nằm ở G + note H, không ghi I.
     var cotCuoi=cot+(e.range.getNumColumns ? e.range.getNumColumns() : 1)-1;
-    if (cot <= 11 && cotCuoi >= 11) {
+    if (cot <= 8 && cotCuoi >= 8) {
       var soDong=e.range.getNumRows ? e.range.getNumRows() : 1;
       for(var rr=dong;rr<dong+soDong;rr++) {
-        var rowK=sh.getRange(rr,1,1,11).getValues()[0];
-        if(rr>=2 && !laDongMauBaoBu(rowK)) capNhatCaDacBietBaoBu(laySS(),sh,rr);
+        var rowH=sh.getRange(rr,1,1,11).getValues()[0];
+        if(rr>=2 && !laDongMauBaoBu(rowH)) capNhatCaXepBaoBu(laySS(),sh,rr);
       }
       datDropdownCaBaoBu(laySS(), sh);
       return;
@@ -899,8 +969,9 @@ function huongDanQuyTrinhDayBu() {
     + '7️⃣ T7-CN: Kết tuần mới. Hệ thống tự backup trước, sau đó dọn LICH_BU; bé chưa chốt vẫn giữ.\n\n'
     + '📌 NHỚ: CÀI ĐẶT CA DẠY BÙ là danh mục ca chung; BAO_BU là lịch tạm/bảng theo dõi; LICH_BU là lịch cuối của từng bé.\n'
     + 'Ví dụ: T6-1 → PH xin đổi → T6-2 → PH đồng ý → gửi GV thành công = BAO_BU tự đổi sang T6-2.\n'
-    + '📋 ĐỔI CA CHUNG: sửa/thêm/bật-tắt tại CÀI ĐẶT CA DẠY BÙ. Dropdown Ca xếp tự làm mới; nếu cần, vào 🗂️ Cập nhật dữ liệu phụ → 🔄 Làm mới danh sách Ca xếp (không đổi lịch).\n'
-    + '⭐ CA ĐẶC BIỆT (cột K): chỉ cho ca phát sinh một lần, ưu tiên cao nhất. Nhập: ĐB-01 | Thứ 4 | 14h00 - 15h30 | Ms. Vân. Mã luôn ĐB-01; chỉ đổi Thứ/Giờ/GV, dùng mọi GV đang hoạt động (kể cả Mr. Ngọc).\n'
+    + '📋 CA XẾP: CÀI ĐẶT CA DẠY BÙ chỉ cung cấp ca gợi ý. Ở cột Ca xếp, anh có thể chọn nhanh hoặc gõ/dán trực tiếp: Mã ca | Thứ | Giờ | GV. Ví dụ: T6-4 | Thứ 6 | 15h30 - 17h30 | Mr. Đức Anh. Hệ thống dùng đúng Thứ/Giờ/GV anh nhập, không thay theo mã ca trong Cài đặt.\n'
+    + '🔄 Gom nhóm/làm mới không đổi Ca xếp anh đã chọn hoặc nhập. Nếu thiếu thứ, giờ, GV; giờ sai hoặc giờ kết thúc trước bắt đầu, hệ thống báo ngay tại ô Ca xếp. Nhập ca không tự gửi tin.\n'
+    + '📦 CỘT K CA ĐẶC BIỆT: chỉ giữ để chuyển dữ liệu cũ. Khi H còn trống, hệ thống chuyển K cũ sang Ca xếp; nếu H và K khác nhau thì giữ H và báo để anh đối chiếu.\n'
     + '👩‍🏫 ƯU TIÊN GV BÙ: chọn Ms. Vân/Mr. Đức Anh theo LỚP ở bảng bên phải; cột L BAO_BU chỉ dùng để đổi RIÊNG một bé.\n\n'
     + '📦 CUỐI THÁNG — KHÔNG XOÁ BACKUP\n'
     + '1. Vào 📦 Backup / Thống kê / Chốt tháng → Chọn tháng để xem thống kê.\n'
@@ -1227,11 +1298,9 @@ function gomNhom() {
     baoXong('Chưa có sheet. Bấm menu "🔧 Nâng cấp sheet SOTW" (hoặc "Tạo sheet") trước.');
     return;
   }
-  // Không chạy nửa chừng: quét lỗi Ca đặc biệt trước khi đổi ca nháp, tạo lịch hay gửi SOTW.
-  var loiCa=kiemTraCaDacBietTruocKhiTiepTuc(bao);
-  if(loiCa.length){ baoXong(taoThongBaoLoiCaDacBiet(loiCa,'gom nhóm')); return; }
-  // Làm mới quy tắc cột H TRƯỚC khi xếp. Các Sheet cũ còn quy tắc chặn
-  // tuyệt đối sẽ báo lỗi H3 lúc máy ghi nhãn Ca đặc biệt từ cột K.
+  // Ca xếp H là nguồn hiện hành. K chỉ được chuyển an toàn khi H đang trống,
+  // nên lỗi dữ liệu cũ ở K không còn chặn việc gom lịch mới.
+  chuyenCaDacBietCuSangCaXep(ss, bao);
   datDropdownCaBaoBu(ss, bao);
   var msgXep = xepLichTam(ss, bao, lich);
   var rs = guiSOTW(false);
@@ -2415,26 +2484,20 @@ function datDropdownCaBaoBu(ss, bao) {
   var nhan = layDanhSachCa(ss).map(function(c) { return c.nhan; });
   var denDong = Math.max(100, bao.getLastRow() + 20);
   var o = bao.getRange(2, 8, denDong - 1, 1);
-  // Xóa TOÀN BỘ rule cũ trước. Không giữ validation ở dòng mẫu hoặc dòng có K,
-  // vì chip dropdown của Google vẫn có thể đánh dấu nhãn ĐB là không hợp lệ.
+  // Ca xếp nhận cả lựa chọn gợi ý lẫn ca tự nhập, nên dropdown chỉ là gợi ý,
+  // không được chặn hoặc báo đỏ giá trị bốn phần hợp lệ ngoài danh mục.
   o.clearDataValidations();
   if (!nhan.length) return { caOn: 0, mienDropdown: 0 };
 
   var rule = SpreadsheetApp.newDataValidation()
-    .requireValueInList(nhan, true).setAllowInvalid(false).build();
+    .requireValueInList(nhan, true).setAllowInvalid(true).build();
   var data = bao.getRange(2, 1, denDong - 1, 11).getValues();
   var batDau = 0, mienDropdown = 0;
   function datDoan(tu, den) {
     if (tu < den) bao.getRange(tu + 2, 8, den - tu, 1).setDataValidation(rule);
   }
   for (var i = 0; i < data.length; i++) {
-    var laMau = laDongMauBaoBu(data[i]);
-    var coCaDacBiet = String(data[i][10] || '').trim() !== '';
-    if (laMau || coCaDacBiet) {
-      datDoan(batDau, i);
-      batDau = i + 1;
-      mienDropdown++;
-    }
+    if (laDongMauBaoBu(data[i])) { datDoan(batDau, i); batDau = i + 1; mienDropdown++; }
   }
   datDoan(batDau, data.length);
   return { caOn: nhan.length, mienDropdown: mienDropdown };
@@ -2608,29 +2671,30 @@ function datDropdownBaoBu(ss, bao) {
   datDropdownCaBaoBu(ss, bao);
 }
 function xepLichTam(ss, bao, lich, daKiemTra) {
-  // Giai đoạn nháp: tuyệt đối không ghi LICH_BU hoặc tạo tin. Quản lý sửa H (Ca xếp) trước khi chốt.
+  // Chỉ chuyển dữ liệu K cũ khi H đang trống; từ đây H là nguồn duy nhất.
+  var chuyenCu=chuyenCaDacBietCuSangCaXep(ss, bao);
+  // Giai đoạn nháp: tuyệt đối không ghi LICH_BU hoặc tạo tin. Nếu H đã có ca hợp lệ,
+  // đó là lựa chọn quản lý và không được gom nhóm/làm mới ghi đè.
   var data = bao.getDataRange().getValues(), caList = layDanhSachCa(ss), uuTien = layGvBuUuTienTheoLop(ss), demTheoCa = {}, stt = 0, du = 0;
   for (var i=1;i<data.length;i++) if (String(data[i][6]||'').indexOf('Đã xếp tạm') >= 0 && String(data[i][7]||'')) demTheoCa[data[i][7]] = (demTheoCa[data[i][7]]||0)+1;
   for (var r=1;r<data.length;r++) {
-    var row=data[r], ten=String(row[3]||'').trim(), st=String(row[6]||'').trim();
-    var nhapDacBiet=String(row[10]||'').trim();
-    // Copy dòng mẫu có thể mang theo “Đã xếp tạm” nhưng H vẫn trống.
-    // Nếu K có ca đặc biệt, luôn sửa lại H theo K thay vì bỏ qua dòng đó.
-    var duocXuLyDacBiet=!!nhapDacBiet && (st==='' || st==='Chờ' || st.indexOf('Đã xếp tạm')>=0);
-    if (!ten || String(row[8]||'').indexOf(DAU_MAU)>=0 || ten.toLowerCase().indexOf('không bù')===0 || (!duocXuLyDacBiet && st && st !== 'Chờ' && st.indexOf('Đã xếp tạm')<0)) continue;
-    // K có Ca đặc biệt thì ưu tiên tuyệt đối: không xét ca chuẩn, ghi chính nhãn ĐB sang H.
-    var kqDacBiet=nhapDacBiet ? kiemTraCaDacBiet(nhapDacBiet) : null, caDacBiet=kqDacBiet && kqDacBiet.ok ? kqDacBiet.ca : null;
-    if(nhapDacBiet && !caDacBiet){ capNhatCaDacBietBaoBu(ss,bao,r+1); continue; }
-    if(caDacBiet){ capNhatCaDacBietBaoBu(ss,bao,r+1); stt++; continue; }
+    var row=data[r], ten=String(row[3]||'').trim(), st=String(row[6]||'').trim(), nhanH=String(row[7]||'').trim();
+    if (!ten || String(row[8]||'').indexOf(DAU_MAU)>=0 || ten.toLowerCase().indexOf('không bù')===0 || (st && st !== 'Chờ' && st.indexOf('Đã xếp tạm')<0)) continue;
+    // Lựa chọn đã có tại H luôn thắng: không tự đổi sang ca gợi ý.
+    if(nhanH) {
+      var caDaChon=timCaXep(ss,nhanH);
+      if(!caDaChon) { capNhatCaXepBaoBu(ss,bao,r+1); continue; }
+      if(st==='' || st==='Chờ' || st==='Cần sửa Ca xếp') bao.getRange(r+1,7).setValue('Đã xếp tạm');
+      stt++; continue;
+    }
     var uu=String(row[11]||'').trim() || uuTien[String(row[2]||'').trim()] || '';
     var ds=caList.filter(function(c){ return !uu || c.gv===uu; }).concat(caList.filter(function(c){ return uu && c.gv!==uu; }));
     var ca=null;
     for(var j=0;j<ds.length;j++) if((demTheoCa[ds[j].nhan]||0)<ds[j].toiDaBe){ ca=ds[j]; break; }
-    // I là Ghi chú dạy học của GV, không ghi lý do hệ thống vào đây.
     if (!ca) { bao.getRange(r+1,7).setValue('Tuần sau'); du++; continue; }
     bao.getRange(r+1,7).setValue('Đã xếp tạm'); bao.getRange(r+1,8).setValue(ca.nhan); demTheoCa[ca.nhan]=(demTheoCa[ca.nhan]||0)+1; stt++;
   }
-  return 'Đã xếp tạm ' + stt + ' bé trong BAO_BU' + (du ? '; dư '+du+' bé sang tuần sau.' : '.') + '\nQuản lý kiểm tra/đổi cột Ca xếp rồi bấm “Chốt BAO_BU → tạo LICH_BU + Tin PH”.';
+  return 'Đã xếp tạm ' + stt + ' bé trong BAO_BU' + (du ? '; dư '+du+' bé sang tuần sau.' : '.') + (chuyenCu.chuyen ? '\n• Đã chuyển '+chuyenCu.chuyen+' ca cũ từ cột K sang Ca xếp.' : '') + (chuyenCu.xungDot.length ? '\n⚠️ Có '+chuyenCu.xungDot.length+' dòng K cũ khác Ca xếp, hệ thống giữ nguyên Ca xếp: '+chuyenCu.xungDot.join('; ') : '') + '\nQuản lý kiểm tra/đổi hoặc nhập trực tiếp Ca xếp rồi bấm “Chốt BAO_BU → tạo LICH_BU + Tin PH”.';
 }
 function kiemTraCaDacBietTruocKhiTiepTuc(bao) {
   var d=bao.getDataRange().getValues(), loi=[];
@@ -2647,15 +2711,13 @@ function taoThongBaoLoiCaDacBiet(loi, thaoTac) {
 }
 function kiemTraCaTruocKhiChot(ss, bao) {
   var d=bao.getDataRange().getValues(), ds=layDanhSachCa(ss), map={}, loi=[];
-  var loiDacBiet=kiemTraCaDacBietTruocKhiTiepTuc(bao);
-  loiDacBiet.forEach(function(x){loi.push('Dòng '+x.dong+' – '+x.ten+(x.lop?' – '+x.lop:'')+': '+x.errors.join('; '));});
-  if(loi.length) return loi;
   ds.forEach(function(c){map[c.nhan]={ca:c,bes:0,td:{}};});
   for(var i=1;i<d.length;i++) {
     if(String(d[i][6]||'').indexOf('Đã xếp tạm')<0) continue;
-    var nhan=String(d[i][7]||'').trim(), x=map[nhan], db=parseCaDacBiet(nhan);
-    if(db) continue; // Ca đặc biệt là ngoại lệ một lần, không thuộc danh mục ca chuẩn.
-    if(!x) {loi.push('Dòng '+(i+1)+' chọn ca không còn Dùng: '+(nhan||'(trống)')); continue;}
+    var nhan=String(d[i][7]||'').trim(), x=map[nhan], ca=timCaXep(ss,nhan);
+    if(!ca) {loi.push('Dòng '+(i+1)+' Ca xếp cần sửa: '+(nhan||'(trống)')); continue;}
+    // Ca tự nhập là buổi riêng; không ép nó phải khớp danh mục/giới hạn ca gợi ý.
+    if(!x) continue;
     x.bes++; if(d[i][4]) x.td[String(d[i][4])]=1;
   }
   Object.keys(map).forEach(function(n){var x=map[n], c=x.ca;
@@ -2701,9 +2763,10 @@ function kiemTraLichCuoiTruocGui(ss, lich) {
   for(var i=1;i<d.length;i++) {
     var r=d[i], st=String(r[8]||''), nhan=String(r[16]||'').trim();
     if(!String(r[4]||'').trim() || (st.indexOf('✅')<0 && st.indexOf('Đi được')<0)) continue;
-    if(parseCaDacBiet(nhan)) continue; // Ca đặc biệt hợp lệ được phép gửi dù không nằm trong Cài đặt ca chung.
-    var x=map[nhan];
-    if(!x){loi.push('LICH_BU dòng '+(i+1)+' chọn ca không còn Dùng: '+(nhan||'(trống)'));continue;}
+    var ca=timCaXep(ss,nhan), x=map[nhan];
+    if(!ca){loi.push('LICH_BU dòng '+(i+1)+' Ca xếp cần sửa: '+(nhan||'(trống)'));continue;}
+    // Ca tự nhập là lịch đã chốt của một buổi, không phụ thuộc danh mục gợi ý.
+    if(!x) continue;
     x.bes++; if(r[6]) x.td[String(r[6])]=1;
   }
   Object.keys(map).forEach(function(n){var x=map[n],c=x.ca;
