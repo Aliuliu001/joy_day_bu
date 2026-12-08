@@ -360,6 +360,9 @@ function layNgayThuBatKy(thuText) {
 // LƯU Ý: menu con KHÔNG được gọi addToUi() — chỉ gọi 1 lần cuối cho menu chính,
 // nếu không Google sẽ ném lỗi → menu chính không hiện (bug đã fix 17/10)
 function onOpen() {
+  // Nâng cấp hẹp, không đụng giá trị/lịch: BAO_BU!H luôn là ô nhập tự do.
+  try { xoaDropdownCaXepBaoBu(laySS(), laySS().getSheetByName('BAO_BU')); }
+  catch (eNangCap) { Logger.log('Không xoá được dropdown Ca xếp BAO_BU: ' + eNangCap); }
   try {
     var ui = SpreadsheetApp.getUi();
     ui.createMenu('⚙️ Quản lý Dạy Bù')
@@ -384,7 +387,7 @@ function onOpen() {
         .addItem('📅 Chọn tháng để xem thống kê', 'lamMoiThongKeChonThang')
         .addItem('📌 Xem việc cần làm hôm nay', 'tongQuanCongViec'))
       .addSubMenu(ui.createMenu('🗂️ Cập nhật dữ liệu phụ')
-        .addItem('🔄 Làm mới danh sách Ca xếp', 'lamMoiDanhSachCaXep')
+        .addItem('🔄 Cập nhật mô tả ca và ô nhập Ca xếp', 'lamMoiDanhSachCaXep')
         .addItem('🖼️ Gắn ảnh SOTW từ folder', 'ganLinkAnhTuFolder')
         .addItem('🔍 Kiểm tra và sửa cột Lớp / Tên bé', 'kiemTraThuTuCot')
         .addItem('🗜️ Ẩn / hiện bảng lớp tham khảo', 'anTabLop'))
@@ -906,10 +909,11 @@ function onEdit(e) {
     var sh = e.range.getSheet();
     var dong = e.range.getRow();
     var cot = e.range.getColumn();
-    // Cài đặt ca: cột D chỉ để xem; khi sửa A-C hoặc E, dựng lại nhãn ngay.
-    if (sh.getName() === 'CÀI ĐẶT CA DẠY BÙ' && dong >= 2 && (cot <= 3 || cot === 5 || cot === 6)) {
+    // Cài đặt ca: D chỉ để xem. Sửa/dán vùng nào chạm A-C hoặc E thì dựng lại mô tả.
+    var cotCuoiSua = cot + (e.range.getNumColumns ? e.range.getNumColumns() : 1) - 1;
+    if (sh.getName() === 'CÀI ĐẶT CA DẠY BÙ' && dong >= 2 && cot <= 5 && cotCuoiSua >= 1 && !(cotCuoiSua < 1 || cot > 5)) {
       capNhatNhanCaDayBu(sh);
-      // Sửa/thêm/bật-tắt ca là dropdown hai bảng làm mới ngay, không cần chạy lại workflow.
+      // Danh mục đổi chỉ cập nhật mô tả và bảo đảm BAO_BU không bị tạo lại dropdown.
       lamMoiDanhSachCaXep(true);
       return;
     }
@@ -2479,35 +2483,22 @@ function timCaTheoNhan(ss, nhan) {
   for (var i = 0; i < ds.length; i++) if (ds[i].nhan === s) return ds[i];
   return null;
 }
-function datDropdownCaBaoBu(ss, bao) {
-  if (!bao) return { caOn: 0, mienDropdown: 0 };
-  var nhan = layDanhSachCa(ss).map(function(c) { return c.nhan; });
-  var denDong = Math.max(100, bao.getLastRow() + 20);
-  var o = bao.getRange(2, 8, denDong - 1, 1);
-  // Ca xếp nhận cả lựa chọn gợi ý lẫn ca tự nhập, nên dropdown chỉ là gợi ý,
-  // không được chặn hoặc báo đỏ giá trị bốn phần hợp lệ ngoài danh mục.
-  o.clearDataValidations();
-  if (!nhan.length) return { caOn: 0, mienDropdown: 0 };
-
-  var rule = SpreadsheetApp.newDataValidation()
-    .requireValueInList(nhan, true).setAllowInvalid(true).build();
-  var data = bao.getRange(2, 1, denDong - 1, 11).getValues();
-  var batDau = 0, mienDropdown = 0;
-  function datDoan(tu, den) {
-    if (tu < den) bao.getRange(tu + 2, 8, den - tu, 1).setDataValidation(rule);
-  }
-  for (var i = 0; i < data.length; i++) {
-    if (laDongMauBaoBu(data[i])) { datDoan(batDau, i); batDau = i + 1; mienDropdown++; }
-  }
-  datDoan(batDau, data.length);
-  return { caOn: nhan.length, mienDropdown: mienDropdown };
+// BAO_BU!H là ô nhập tự do. Xóa mọi validation cũ, kể cả ở các dòng xa đã từng được tạo.
+function xoaDropdownCaXepBaoBu(ss, bao) {
+  if (!bao) return { caOn: 0, daXoa: false };
+  var maxRows = Math.max(2, bao.getMaxRows ? bao.getMaxRows() : bao.getLastRow());
+  bao.getRange(2, 8, maxRows - 1, 1).clearDataValidations();
+  return { caOn: layDanhSachCa(ss).length, daXoa: true };
 }
-// Làm mới danh sách chọn sau khi quản lý thêm/sửa/bật-tắt ca. Không đổi lịch, không gửi tin.
+// Tên cũ giữ lại cho caller cũ, nhưng từ đây chỉ xóa dropdown — tuyệt đối không tạo lại.
+function datDropdownCaBaoBu(ss, bao) { return xoaDropdownCaXepBaoBu(ss, bao); }
+// Cập nhật mô tả danh mục và ô Ca xếp tự do; không xếp lại, không đổi lịch, không gửi tin.
 function lamMoiDanhSachCaXep(khongThongBao) {
-  var ss=laySS(), bao=ss.getSheetByName('BAO_BU'), lich=ss.getSheetByName('LICH_BU'), soCa=layDanhSachCa(ss).length;
-  var kqBao = bao ? datDropdownCaBaoBu(ss,bao) : { mienDropdown: 0 };
-  if(lich) datDropdownCaLich(ss,lich);
-  if(!khongThongBao) baoXong('✅ Đã làm mới danh sách Ca xếp: '+soCa+' ca đang ON; '+kqBao.mienDropdown+' ô dòng mẫu/ca đặc biệt được miễn dropdown. Không có bé nào bị đổi lịch.');
+  var ss=laySS(), bao=ss.getSheetByName('BAO_BU'), soCa=layDanhSachCa(ss).length;
+  var caiDat=ss.getSheetByName('CÀI ĐẶT CA DẠY BÙ');
+  if(caiDat) capNhatNhanCaDayBu(caiDat);
+  if(bao) xoaDropdownCaXepBaoBu(ss,bao);
+  if(!khongThongBao) baoXong('✅ Đã cập nhật mô tả ca và chuyển Ca xếp ở BAO_BU sang ô nhập tự do. Có '+soCa+' ca đang ON để máy tự xếp các ô còn trống. Không có bé nào bị đổi lịch hoặc gửi tin.');
 }
 // Mã buổi liên kết đúng một dòng BAO_BU với một dòng LICH_BU. BAO_BU chỉ dùng đến L;
 // mã được cất trong tab kỹ thuật ẩn nên GV/quản lý không phải thấy hoặc sửa cột M.

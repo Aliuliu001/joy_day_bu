@@ -38,3 +38,23 @@
 - Tin nhắc hướng dẫn cách ghi mới tại Ghi chú, đồng thời giữ cách cũ tại Tên bé.
 
 **Regression test:** `node test_sotw.js`, mục T53 — bao gồm Ms. Nhung/Ms. Uyên Vi, cách cũ, câu không hợp lệ, dòng mẫu và kiểm tra không sửa BAO_BU/LICH_BU.
+
+## BAO_BU Ca xếp hiện cảnh báo ngoài danh sách và mô tả ca bị giờ cũ
+
+**Nguyên nhân:** Rule dropdown của Google Sheets vẫn được tạo lại ở BAO_BU!H sau khi làm mới/gom lịch. Rule này có thể hiện cảnh báo dù cho phép nhập ngoài danh mục. `onEdit` của CÀI ĐẶT CA DẠY BÙ chỉ kiểm tra ô đầu của vùng dán nên dán nhiều cột có thể không dựng lại cột Ca hiển thị.
+
+**Cách chặn tái diễn:**
+- BAO_BU!H là ô nhập tự do; mọi đường cũ chỉ gọi hàm xóa validation H2:H đến cuối Sheet, không tạo lại dropdown.
+- Khi mở Sheet và khi bấm **Cập nhật mô tả ca và ô nhập Ca xếp**, hệ thống chỉ xóa rule H cũ, dựng lại mô tả danh mục; không đổi lịch, ca đã nhập, Ghi chú hoặc gửi Telegram.
+- `onEdit` nhận cả vùng dán giao A–E để mô tả luôn lấy đúng Mã ca/Thứ/Giờ/GV vừa sửa.
+- Parser vẫn chặn thiếu phần, sai thứ/giờ và giờ kết thúc không sau giờ bắt đầu; mã/GV mới hoặc trùng mã nhưng khác giờ/GV được giữ nguyên.
+
+**Regression test:** `node test_sotw.js`, mục T46, T55, T56; kiểm rule ở dòng xa 777, hai ca T6-5/Ms. Vi và T6-4/Uyên Vi qua gom → chốt → xem trước, không gửi Telegram.
+
+## Launcher cập nhật báo XONG dù Git/clasp lỗi
+
+**Nguyên nhân:** file `.bat` cũ tự chạy Git/clasp và luôn in XONG; `.cmd` và `.bat` không cùng đường chạy, nhật ký bị giấu trong Notepad.
+
+**Cách chặn tái diễn:** `.cmd` là đường chạy duy nhất, kiểm thư mục/.clasp.json/Git/clasp trước khi làm; mỗi bước `git pull` và `call clasp push` đều dừng ngay khi lỗi. `.bat` chỉ gọi `.cmd`. Kết quả hiện trong cửa sổ đồng thời được ghi vào `NHAT_KY_CAP_NHAT_DAY_BU.txt` cạnh launcher; cửa sổ luôn chờ người dùng xem.
+
+**Regression test:** `node test_launcher.js` — 13 kiểm tra tĩnh về call, dừng lỗi, log, mã trả về và wrapper.

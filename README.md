@@ -10,7 +10,7 @@ File này là hướng dẫn DUY NHẤT cần đọc — mọi bản plan/audit 
 **Các tab làm việc (4 tab):**
 | Tab | Ai dùng | Việc gì |
 |-----|---------|---------|
-| **BAO_BU** | GV (báo bé nghỉ) + quản lý | Nơi báo bù và **lịch tạm**. Quản lý chọn/đổi **Ca xếp** (`Mã ca | Thứ | Giờ | GV`) từ các ca đang bật. Sau khi gửi GV thành công, dòng này tự hiện lại **ca cuối** và trạng thái `Đã báo GV`. |
+| **BAO_BU** | GV (báo bé nghỉ) + quản lý | Nơi báo bù và **lịch tạm**. Cột **Ca xếp** là ô nhập tự do theo mẫu `Mã ca | Thứ | Giờ | GV`, không có dropdown. Các ca ON chỉ dùng để máy tự xếp khi ô còn trống. Sau khi gửi GV thành công, dòng này tự hiện lại **ca cuối** và trạng thái `Đã báo GV`. |
 | **LICH_BU** | quản lý | Lịch dùng để hỏi PH và chốt lịch cuối. Cột **Ca xếp (chọn)** tự cập nhật mã, thứ, giờ, GV, ngày học; đổi ca sau khi hỏi PH sẽ bắt xác nhận lại. Khi PH `✅ Đi được`, lịch được chốt rồi mới gửi GV. |
 | **CÀI ĐẶT CA DẠY BÙ** | quản lý | Danh mục ca dùng chung: mã, thứ, giờ, GV, trạng thái và sức chứa. Cột **Ca hiển thị** chỉ để xem; sửa ca chung ở đây, không sửa theo từng bé. |
 | **DS HỌC SINH** | GV + quản lý | Danh sách HS + **tick SOTW** ☑; ô **"GV đang chọn" → ẨN hết lớp khác**, chọn thêm **"Lớp cần chọn" → lọc tới bé lớp đó**; xóa 2 ô → hiện lại toàn bộ (dropdown GV/Lớp lấy từ dữ liệu thật, tự chạy lại sau mỗi lần Đồng bộ) |
@@ -68,9 +68,10 @@ Hệ thống chỉ đọc danh sách gốc, cập nhật HS mới/lớp mới v�
 ### 4. Khi đổi giờ/GV chung — sửa một chỗ
 Vào tab **CÀI ĐẶT CA DẠY BÙ**:
 - Bên trái: các ca Dạy Bù. Muốn thêm ca, đổi giờ hoặc đổi GV, sửa trực tiếp dòng ca đó; chỉ Ms. Vân và Mr. Đức Anh nhận xếp tự động.
-- Cột **Trạng thái** chỉ có: **ON** = ca mở, hiện trong Ca xếp; **OFF** = tạm đóng, không hiện trong Ca xếp.
-- Cột **Ca hiển thị** tự ghép `Mã ca | Thứ | Giờ | GV`; không cần tự gõ.
-- Khi sửa xong, dropdown **Ca xếp** ở BAO_BU và LICH_BU tự làm mới ngay. Nếu mạng/Sheet đang chậm, bấm **⚙️ Quản lý Dạy Bù → 🗂️ Cập nhật dữ liệu phụ → 🔄 Làm mới danh sách Ca xếp**. Hộp báo sẽ nêu số ca đang ON. Nút này chỉ cập nhật danh sách chọn, **không đổi lịch, không xếp lại bé, không gửi tin**.
+- Cột **Trạng thái** chỉ có: **ON** = ca mở, dùng để máy tự xếp cho ô BAO_BU còn trống; **OFF** = tạm đóng, không được máy tự xếp.
+- Cột **Ca hiển thị** tự ghép `Mã ca | Thứ | Giờ | GV`; không cần tự gõ. Khi sửa mã, thứ, giờ hoặc GV, mô tả tự đổi theo dữ liệu vừa sửa.
+- Ở **BAO_BU**, cột **Ca xếp** không có dropdown: anh gõ hoặc dán trực tiếp theo mẫu `T6-5 | Thứ 6 | 16h30 - 18h00 | Ms. Vi`. Dù trùng mã với Cài đặt nhưng khác giờ/GV, hệ thống vẫn giữ đúng thông tin anh nhập. Chỉ ca thiếu phần, sai thứ/giờ, hoặc giờ kết thúc không sau giờ bắt đầu mới bị báo.
+- Nếu cần, bấm **⚙️ Quản lý Dạy Bù → 🗂️ Cập nhật dữ liệu phụ → 🔄 Cập nhật mô tả ca và ô nhập Ca xếp**. Nút này chỉ sửa mô tả cũ bị lệch và bỏ rule dropdown cũ ở BAO_BU; **không đổi lịch, không xếp lại bé, không gửi tin**.
 - Bên phải: mỗi lớp có một ô **GV dạy bù ưu tiên**. Chỉ chọn Ms. Vân/Mr. Đức Anh cho lớp cần gom về đúng giáo viên dạy thay; để trống nếu không có yêu cầu.
 - Đây là cài đặt dùng lâu dài. **Ca đặc biệt** ở BAO_BU chỉ dành cho ngoại lệ một lần.
 
