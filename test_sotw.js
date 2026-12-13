@@ -855,8 +855,7 @@ console.log('\n=== T29: Backup — cùng bé/cùng ca ở hai ngày vẫn lưu �
   lich.appendRow(['Ca', 'Thứ', 'Giờ', 'GV dạy', 'Tên bé', 'Lớp', 'Trình độ', 'Link Canva', 'PH xác nhận', 'Tin nhắn PH', 'Tin nhắn GV', 'Đã dạy', 'Ghi chú', 'Ngày học']);
   lich.appendRow(['T2-Riêng', 'Thứ 2', '08:00-09:30', 'Ms. Vân', 'Bé Backup Lặp', 'S1.005 - Peach', 'SP1', '', '✅ Đi được', '', '', '✅ Đã học', '', '03/11/2026']);
   sandbox.backupTuanBu(true);
-  const tenBk = 'Backup tháng ' + sandbox.Utilities.formatDate(new Date(), 'GMT+7', 'MM-yyyy');
-  const bk = sheet(tenBk);
+  const bk = sheet('Backup tháng 11-2026');
   const sauLan1 = bk.rows.filter(r => r[5] === 'Bé Backup Lặp').length;
   lich.clear();
   lich.appendRow(['Ca', 'Thứ', 'Giờ', 'GV dạy', 'Tên bé', 'Lớp', 'Trình độ', 'Link Canva', 'PH xác nhận', 'Tin nhắn PH', 'Tin nhắn GV', 'Đã dạy', 'Ghi chú', 'Ngày học']);
@@ -878,8 +877,7 @@ console.log('\n=== T29B: Backup — chỉ lưu hồ sơ cuối + Link Canva/Ghi 
   lich.appendRow(['T6-2', 'Thứ 6', '19h00-20h30', 'Mr. Ngọc', 'Bé Tuần Sau', 'L1', 'SP1', 'https://canva.example/tuan-sau', 'Tuần sau (quá hạn)', '', '', '', 'Để tuần sau', '14/11/2026']);
   lich.appendRow(['T6-3', 'Thứ 6', '19h00-20h30', 'Mr. Ngọc', 'Bé Chờ', 'L1', 'SP1', '', 'Chờ Ms. Vân Anh', '', '', '', '', '14/11/2026']);
   sandbox.backupTuanBu(true);
-  const tenBk = 'Backup tháng ' + sandbox.Utilities.formatDate(new Date(), 'GMT+7', 'MM-yyyy');
-  const bk = sheet(tenBk);
+  const bk = sheet('Backup tháng 11-2026');
   eq(bk.rows[0].slice(0, 12), ['Ngày backup', 'Ca', 'Thứ', 'Giờ', 'GV dạy', 'Tên bé', 'Lớp', 'PH xác nhận', 'Đã dạy', 'Ngày học', 'Link Canva', 'Ghi chú'], 'Backup mới có đủ 12 cột, Link Canva/Ghi chú nằm ở cuối');
   eq(bk.rows.slice(1).map(r => r[5]), ['Bé Đi', 'Bé Nghỉ', 'Bé Vắng'], 'Chỉ Đi được, Nghỉ và Đã học/Vắng được backup');
   eq(bk.rows[1].slice(10, 12), ['https://canva.example/di', 'Ôn từ vựng Unit 3'], 'Backup giữ đúng Link Canva và Ghi chú của từng bé');
@@ -1463,6 +1461,34 @@ console.log('\n=== T56: Hai ca nghiệm thu giữ đúng qua gom và chốt, kh�
   eq([lich.getRange(2,13).getValue(),lich.getRange(3,13).getValue()],['Ghi chú Vi','Ghi chú Uyên'],'Chốt không mất Ghi chú');
   sandbox.xemTruocTinGV();
   eq(STATE.fetches.length,0,'Xem trước hai ca không gửi Telegram thật');
+}
+
+console.log('\n=== T57: Thống kê tháng — lịch sống + Backup, ngày học và không đếm trùng ===');
+{
+  STATE.ss = new MockSS(); STATE.alerts.length = 0;
+  const bk11 = STATE.ss.insertSheet('Backup tháng 12-2026');
+  bk11.appendRow(['Ngày backup','Ca','Thứ','Giờ','GV dạy','Tên bé','Lớp','PH xác nhận','Đã dạy','Ngày học','Link Canva','Ghi chú','Mã buổi']);
+  // Backup ngày 01/12 nhưng buổi học 30/11: chỉ thuộc tháng 11.
+  bk11.appendRow(['01/12/2026','T5-1','Thứ 5','17:30-19:00','Ms. Vân','Bé Tháng 11','L1','✅ Đi được','✅ Đã học','30/11/2026','','','DB-11']);
+  // Bản cũ của cùng buổi; LICH_BU bên dưới phải thắng với kết quả Vắng.
+  bk11.appendRow(['05/12/2026','T6-1','Thứ 6','17h30-19h00','Ms. Vân','Bé Trùng','L1','✅ Đi được','✅ Đã học','05/12/2026','','','DB-TRUNG']);
+  const lich = STATE.ss.insertSheet('LICH_BU');
+  lich.appendRow(['Ca','Thứ','Giờ','GV dạy','Tên bé','Lớp','Trình độ','Link Canva','PH xác nhận','Tin nhắn PH','Tin nhắn GV','Đã dạy','Ghi chú','Ngày học','Đã gửi GV lúc','Đã chốt lịch lúc','Ca xếp (chọn)','Mã buổi']);
+  lich.appendRow(['T6-1','Thứ 6','17h30-19h00','Ms. Vân','Bé Trùng','L1','','','✅ Đi được','','','❌ Vắng','','05/12/2026','','','','DB-TRUNG']);
+  // Hai bé học chung một ca: 2 lượt học nhưng 1 ca, 1.5 giờ.
+  lich.appendRow(['T6-2','Thứ 6','17:30-19:00','Ms. Vân','Bé A','L1','','','✅ Đi được','','','✅ Đã học','','12/12/2026','','','','DB-A']);
+  lich.appendRow(['T6-2','Thứ 6','17:30-19:00','Ms. Vân','Bé B','L1','','','✅ Đi được','','','✅ Đã học','','12/12/2026','','','','DB-B']);
+  const d11 = sandbox.docDuLieuThongKeDayBu(STATE.ss, '11-2026');
+  const d12 = sandbox.docDuLieuThongKeDayBu(STATE.ss, '12-2026');
+  const t12 = sandbox.tongHopBaoCaoDongDayBu(d12.rows);
+  eq(d11.rows.length, 1, 'Ngày học 30/11 trong tab Backup tháng 12 vẫn thuộc tháng 11');
+  eq([t12.daHoc, t12.vang, t12.caTheoGV['Ms. Vân'], t12.gioTheoGV['Ms. Vân']], [2,1,1,1.5], 'Lịch sống thắng Backup trùng; 2 bé chung ca chỉ tính 1 ca và 1.5 giờ');
+  eq([sandbox.tinhSoGio('17h30–19h00'), sandbox.tinhSoGio('17:30 - 19:00'), sandbox.tinhSoGio('19:00-17:30')], [1.5,1.5,null], 'Đọc cả giờ h/:, giờ kết thúc sớm được báo lỗi');
+  sandbox.lamMoiThongKeTheoThang('12-2026', true);
+  const tk = sheet('THỐNG KÊ').getDataRange().getValues().flat().join(' ');
+  ok(tk.includes('Đang xem tháng đã chọn') && tk.includes('Backup: 1 | Lịch đang làm: 3'), 'Bảng ghi rõ chế độ và hai nguồn dữ liệu');
+  sandbox.lamMoiThongKeTheoThang('01-2027', false);
+  ok(String(sheet('THỐNG KÊ').getRange(1,1).getValue()).includes('01-2027') && sheet('THỐNG KÊ').getDataRange().getValues().flat().join(' ').includes('Chưa có dữ liệu tháng 01-2027'), 'Tháng trống vẫn thay đúng tiêu đề, không giữ bảng tháng cũ');
 }
 
 console.log('\n============================');

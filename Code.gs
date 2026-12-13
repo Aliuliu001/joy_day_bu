@@ -402,6 +402,9 @@ function onOpen() {
   } catch (e) {
     Logger.log('LỖI TẠO MENU: ' + e);
   }
+  // Mở Sheet luôn dựng lại tháng hiện tại, không gửi tin/backup/xóa dữ liệu.
+  try { lamMoiThongKeTheoThang(thangHienTaiDayBu(), false, true); }
+  catch (eThongKe) { Logger.log('Không làm mới được THỐNG KÊ khi mở Sheet: ' + eThongKe); }
 }
 
 // Ẩn/ hiện tab LOP (bảng tham khảo — ẩn cho gọn, hiện lại khi cần)
@@ -2068,28 +2071,21 @@ function backupTuanBuNoiBo(imLang) {
   var lich = ss.getSheetByName('LICH_BU');
   if (!lich) return ketQua('Chưa có sheet LICH_BU.', false);
 
-  var homNay = new Date();
-  var thang = Utilities.formatDate(homNay, 'GMT+7', 'MM-yyyy');
-  var tenBackup = 'Backup tháng ' + thang;
-  var backup = ss.getSheetByName(tenBackup);
-  if (!backup) {
-    backup = ss.insertSheet(tenBackup);
-    backup.appendRow(['Ngày backup', 'Ca', 'Thứ', 'Giờ', 'GV dạy', 'Tên bé', 'Lớp', 'PH xác nhận', 'Đã dạy', 'Ngày học', 'Link Canva', 'Ghi chú']);
-    backup.getRange(1, 1, 1, 12).setFontWeight('bold').setBackground('#F6F3EE');
-  } else {
-    // Chỉ thêm ở CUỐI: 10 cột lịch sử không bị đổi thứ tự nên thống kê cũ vẫn đúng.
-    if (String(backup.getRange(1, 10).getValue() || '').trim() !== 'Ngày học') {
-      backup.insertColumnsAfter(9, 1);
-      backup.getRange(1, 10).setValue('Ngày học');
+  var homNay = new Date(), ngay = Utilities.formatDate(homNay, 'GMT+7', 'dd/MM/yyyy');
+  // Backup được đặt theo Ngày học, không theo ngày bấm backup.
+  function ngayHocCua(r) { return ngayDayBuThanhChuoi(r[13]) || ngay; }
+  function khoaBackup(ngayHoc, r) { return String(r[17] || '').trim() ? 'ID|' + String(r[17]).trim() + '|' + String(r[4] || '').trim() : [ngayHoc, r[0], r[1], r[2], r[3], r[4], r[5]].join('|'); }
+  function layBackup(thang) {
+    var ten = 'Backup tháng ' + thang, sh = ss.getSheetByName(ten);
+    if (!sh) { sh = ss.insertSheet(ten); sh.appendRow(['Ngày backup', 'Ca', 'Thứ', 'Giờ', 'GV dạy', 'Tên bé', 'Lớp', 'PH xác nhận', 'Đã dạy', 'Ngày học', 'Link Canva', 'Ghi chú', 'Mã buổi']); }
+    else {
+      if (String(sh.getRange(1, 10).getValue() || '').trim() !== 'Ngày học') { sh.insertColumnsAfter(9, 1); sh.getRange(1, 10).setValue('Ngày học'); }
+      if (String(sh.getRange(1, 11).getValue() || '').trim() !== 'Link Canva') sh.getRange(1, 11).setValue('Link Canva');
+      if (String(sh.getRange(1, 12).getValue() || '').trim() !== 'Ghi chú') sh.getRange(1, 12).setValue('Ghi chú');
+      if (String(sh.getRange(1, 13).getValue() || '').trim() !== 'Mã buổi') sh.getRange(1, 13).setValue('Mã buổi');
     }
-    if (String(backup.getRange(1, 11).getValue() || '').trim() !== 'Link Canva') backup.getRange(1, 11).setValue('Link Canva');
-    if (String(backup.getRange(1, 12).getValue() || '').trim() !== 'Ghi chú') backup.getRange(1, 12).setValue('Ghi chú');
-    backup.getRange(1, 1, 1, 12).setFontWeight('bold').setBackground('#F6F3EE');
+    sh.getRange(1, 1, 1, 13).setFontWeight('bold').setBackground('#F6F3EE'); return sh;
   }
-
-  var ngay = Utilities.formatDate(homNay, 'GMT+7', 'dd/MM/yyyy');
-  function ngayHocCua(r) { return String(r[13] || '').trim() || ngay; }
-  function khoaBackup(ngayHoc, r) { return [ngayHoc, r[0], r[1], r[2], r[3], r[4]].join('|'); }
   // Chỉ lưu hồ sơ cuối: PH đã đi/nghỉ, hoặc buổi đã có kết quả học/vắng.
   // Không đưa các bé đang Xin đổi, để tuần sau hay đang chờ vào backup tháng.
   function duocBackup(r) {
@@ -2099,37 +2095,28 @@ function backupTuanBuNoiBo(imLang) {
       || daDay.indexOf('✅ Đã học') >= 0 || daDay.indexOf('❌ Vắng') >= 0;
   }
 
-  // Khóa: Ngày học|Ca|Thứ|Giờ|GV|Tên bé — không lẫn hai buổi khác ngày.
-  var daCo = {};
-  var dataCu = backup.getDataRange().getValues();
-  for (var c = 1; c < dataCu.length; c++) {
-    var k = [dataCu[c][9], dataCu[c][1], dataCu[c][2], dataCu[c][3], dataCu[c][4], dataCu[c][5]].join('|');
-    if (k !== '|||||') daCo[k] = 1;
-  }
-
-  var dataLich = lich.getDataRange().getValues();
-  var demTong = 0, demMoi = 0;
+  // Khóa theo Mã buổi khi có; dữ liệu cũ vẫn dùng Ngày học + thông tin buổi.
+  var daCoTheoThang = {}, dataLich = lich.getDataRange().getValues(), demTong = 0, demMoi = 0, demCapNhat = 0, tenDaDung = {};
   for (var i = 1; i < dataLich.length; i++) {
     if (!dataLich[i][4] || !duocBackup(dataLich[i])) continue;
     demTong++;
-    var ngayHoc = ngayHocCua(dataLich[i]);
-    var key = khoaBackup(ngayHoc, dataLich[i]);
-    if (daCo[key]) continue;
-    backup.appendRow([ngay, dataLich[i][0], dataLich[i][1], dataLich[i][2], dataLich[i][3],
-      dataLich[i][4], dataLich[i][5], dataLich[i][8], dataLich[i][11], ngayHoc,
-      dataLich[i][7], dataLich[i][12]]);
-    daCo[key] = 1;
-    demMoi++;
+    var ngayHoc = ngayHocCua(dataLich[i]), thangHoc = thangCuaNgayDayBu(ngayHoc), backup = layBackup(thangHoc), tenBackup = backup.getName(), key = khoaBackup(ngayHoc, dataLich[i]);
+    if (!daCoTheoThang[thangHoc]) {
+      daCoTheoThang[thangHoc] = {};
+      var dataCu = backup.getDataRange().getValues();
+      for (var c = 1; c < dataCu.length; c++) {
+        var cu = dataCu[c], keyCu = String(cu[12] || '').trim() ? 'ID|' + String(cu[12]).trim() + '|' + String(cu[5] || '').trim() : [ngayDayBuThanhChuoi(cu[9]) || ngayDayBuThanhChuoi(cu[0]), cu[1], cu[2], cu[3], cu[4], cu[5], cu[6]].join('|');
+        if (keyCu) daCoTheoThang[thangHoc][keyCu] = c + 1;
+      }
+    }
+    var dongCu = daCoTheoThang[thangHoc][key], giaTri = [ngay, dataLich[i][0], dataLich[i][1], dataLich[i][2], dataLich[i][3], dataLich[i][4], dataLich[i][5], dataLich[i][8], dataLich[i][11], ngayHoc, dataLich[i][7], dataLich[i][12], dataLich[i][17] || ''];
+    if (dongCu) { backup.getRange(dongCu, 1, 1, 13).setValues([giaTri]); demCapNhat++; }
+    else { backup.appendRow(giaTri); daCoTheoThang[thangHoc][key] = backup.getLastRow(); demMoi++; }
+    tenDaDung[tenBackup] = 1;
   }
 
-  if (demTong === 0) {
-    return ketQua('⚠️ Không có ca nào đủ điều kiện để backup (chỉ lưu: Đi được, Nghỉ, Đã học hoặc Vắng).');
-  }
-  if (demMoi === 0) {
-    return ketQua('✅ Không có dòng mới — toàn bộ ' + demTong + ' ca đủ điều kiện đã có trong "' + tenBackup + '" rồi.');
-  }
-  return ketQua('✅ Đã backup thêm ' + demMoi + ' dòng vào "' + tenBackup + '"'
-    + ' (chạy lại sẽ không trùng).\n📝 Bao gồm: Đi được, Nghỉ, Đã học/Vắng; không lưu Chờ, Xin đổi hoặc để tuần sau.');
+  if (demTong === 0) return ketQua('⚠️ Không có ca nào đủ điều kiện để backup (chỉ lưu: Đi được, Nghỉ, Đã học hoặc Vắng).');
+  return ketQua('✅ Đã backup ' + demMoi + ' dòng mới, cập nhật ' + demCapNhat + ' dòng đã có theo kết quả mới.\n📦 Tab: ' + Object.keys(tenDaDung).join(', ') + '.');
 }
 
 // Hàm công khai cho nút/trigger. Luôn trả kết quả rõ để Làm mới tuần biết có được phép xoá hay không.
@@ -2272,61 +2259,107 @@ function setupTriggerTuanBu(hienThongBao) {
 }
 
 // ===== THỐNG KÊ =====
-function tinhSoGio(gioStr) {
-  var m = String(gioStr || '').match(/(\d+)h(\d+).*?-.*?(\d+)h(\d+)/);
-  if (!m) return 0;
-  return (parseInt(m[3], 10) + parseInt(m[4], 10) / 60) - (parseInt(m[1], 10) + parseInt(m[2], 10) / 60);
+// Chỉ đọc dữ liệu. Ngày học là nguồn phân tháng; ngày backup chỉ là thời điểm lưu.
+function thangHienTaiDayBu() { return Utilities.formatDate(new Date(), 'GMT+7', 'MM-yyyy'); }
+function thangHopLeDayBu(thang) {
+  var m = String(thang || '').trim().match(/^(0[1-9]|1[0-2])-(\d{4})$/);
+  return m ? m[0] : '';
 }
-
-// Tổng hợp thuần: chỉ "Đã học" mới tính giờ/c a; Vắng và Nghỉ tách riêng.
+function ngayDayBuThanhChuoi(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) return Utilities.formatDate(v, 'GMT+7', 'dd/MM/yyyy');
+  var s = String(v || '').trim(), m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  if (!m) return '';
+  var d = Number(m[1]), t = Number(m[2]), y = Number(m[3]);
+  if (t < 1 || t > 12 || d < 1 || d > new Date(y, t, 0).getDate()) return '';
+  return ('0' + d).slice(-2) + '/' + ('0' + t).slice(-2) + '/' + y;
+}
+function thangCuaNgayDayBu(ngay) {
+  var s = ngayDayBuThanhChuoi(ngay); return s ? s.slice(3, 5) + '-' + s.slice(6) : '';
+}
+function tinhSoGio(gioStr) {
+  var m = String(gioStr || '').match(/(\d{1,2})\s*(?:h|:)\s*(\d{2})\s*[-–]\s*(\d{1,2})\s*(?:h|:)\s*(\d{2})/i);
+  if (!m) return null;
+  var bd = Number(m[1]) * 60 + Number(m[2]), kt = Number(m[3]) * 60 + Number(m[4]);
+  if (Number(m[1]) > 23 || Number(m[3]) > 23 || Number(m[2]) > 59 || Number(m[4]) > 59 || kt <= bd) return null;
+  return (kt - bd) / 60;
+}
+function docDongThongKeDayBu(header, row, nguon) {
+  var h = {}, i; for (i = 0; i < header.length; i++) h[String(header[i] || '').trim()] = i;
+  function lay(ten, cu) { return h.hasOwnProperty(ten) ? row[h[ten]] : row[cu]; }
+  var ngayHoc = ngayDayBuThanhChuoi(lay('Ngày học', 9));
+  var fallback = false;
+  if (!ngayHoc) { ngayHoc = ngayDayBuThanhChuoi(lay('Ngày backup', 0)); fallback = !!ngayHoc; }
+  if (!ngayHoc || !String(lay('Tên bé', 5) || '').trim()) return null;
+  var maBuoi = String(lay('Mã buổi', 12) || '').trim();
+  var ca = String(lay('Ca', 1) || '').trim(), thu = String(lay('Thứ', 2) || '').trim();
+  var gio = String(lay('Giờ', 3) || '').trim(), gv = String(lay('GV dạy', 4) || '').trim();
+  var ten = String(lay('Tên bé', 5) || '').trim(), lop = String(lay('Lớp', 6) || '').trim();
+  return { ngayHoc: ngayHoc, ca: ca, thu: thu, gio: gio, gv: gv, ten: ten, lop: lop,
+    ph: String(lay('PH xác nhận', 7) || ''), ketQua: String(lay('Đã dạy', 8) || ''),
+    key: maBuoi ? 'ID|' + maBuoi + '|' + ten : 'CU|' + [ngayHoc, ca, thu, gio, gv, ten, lop].join('|'),
+    nguon: nguon, fallback: fallback };
+}
+function docDuLieuThongKeDayBu(ss, thang) {
+  var byKey = {}, canhBao = [], backup = 0, lich = 0, fallback = 0;
+  ss.getSheets().forEach(function(sh) {
+    var ten = sh.getName(), laLich = ten === 'LICH_BU', laBackup = ten.indexOf('Backup tháng ') === 0;
+    if (!laLich && !laBackup) return;
+    var data = sh.getDataRange().getValues(); if (data.length < 2) return;
+    for (var r = 1; r < data.length; r++) {
+      var d = docDongThongKeDayBu(data[0], data[r], laLich ? 'LICH_BU' : ten);
+      if (!d || thangCuaNgayDayBu(d.ngayHoc) !== thang) continue;
+      if (d.fallback) fallback++;
+      // Lịch hiện hành là bản mới nhất của đúng buổi, nên ưu tiên hơn Backup.
+      if (!byKey[d.key] || laLich) byKey[d.key] = d;
+      if (laLich) lich++; else backup++;
+    }
+  });
+  if (fallback) canhBao.push(fallback + ' dòng cũ thiếu Ngày học, đang tạm dùng Ngày backup.');
+  return { rows: Object.keys(byKey).map(function(k) { return byKey[k]; }), backup: backup, lich: lich, canhBao: canhBao };
+}
 function tongHopBaoCaoBackup(data) {
-  var kq = { daHoc: 0, vang: 0, nghi: 0, chuaChot: 0, gioTheoGV: {}, caTheoGV: {} }, caDaTinh = {};
-  for (var i = 1; i < (data || []).length; i++) {
-    var r = data[i], ketQua = String(r[8] || '').toLowerCase(), ph = String(r[7] || '').toLowerCase();
-    var gv = String(r[4] || '').trim();
+  var header = (data && data[0]) || [], rows = [];
+  for (var i = 1; i < (data || []).length; i++) { var d = docDongThongKeDayBu(header, data[i], 'Backup'); if (d) rows.push(d); }
+  return tongHopBaoCaoDongDayBu(rows);
+}
+function tongHopBaoCaoDongDayBu(rows) {
+  var kq = { daHoc: 0, vang: 0, nghi: 0, chuaChot: 0, gioTheoGV: {}, caTheoGV: {}, canhBao: [] }, caDaTinh = {};
+  (rows || []).forEach(function(r) {
+    var ketQua = String(r.ketQua || '').toLowerCase(), ph = String(r.ph || '').toLowerCase(), gv = String(r.gv || '').trim();
     if (ketQua.indexOf('đã học') >= 0 || ketQua.indexOf('da hoc') >= 0) {
-      kq.daHoc++;
-      var key = [r[0], r[1], r[4], r[3]].join('|');
-      if (!caDaTinh[key]) { caDaTinh[key] = 1; kq.gioTheoGV[gv] = (kq.gioTheoGV[gv] || 0) + tinhSoGio(r[3]); kq.caTheoGV[gv] = (kq.caTheoGV[gv] || 0) + 1; }
+      kq.daHoc++; var key = [r.ngayHoc, r.ca, r.gio, gv].join('|'), gio = tinhSoGio(r.gio);
+      if (!caDaTinh[key]) { caDaTinh[key] = 1; kq.caTheoGV[gv] = (kq.caTheoGV[gv] || 0) + 1;
+        if (gio === null) kq.canhBao.push('Ca ' + (r.ca || '(chưa có mã)') + ' ngày ' + r.ngayHoc + ' có giờ chưa hợp lệ: ' + (r.gio || '(trống)'));
+        else kq.gioTheoGV[gv] = (kq.gioTheoGV[gv] || 0) + gio;
+      }
     } else if (ketQua.indexOf('vắng') >= 0 || ketQua.indexOf('vang') >= 0) kq.vang++;
-    else if (ketQua.indexOf('nghỉ') >= 0 || ketQua.indexOf('nghi') >= 0 || ph.indexOf('nghỉ') >= 0) kq.nghi++;
+    else if (ketQua.indexOf('nghỉ') >= 0 || ketQua.indexOf('nghi') >= 0 || ph.indexOf('nghỉ') >= 0 || ph.indexOf('nghi') >= 0) kq.nghi++;
     else kq.chuaChot++;
-  }
+  });
   return kq;
 }
 function lamMoiThongKeChonThang() {
-  var ui = SpreadsheetApp.getUi();
-  var traLoi = ui.prompt('Chọn tháng báo cáo', 'Nhập theo dạng MM-yyyy, ví dụ 11-2026:', ui.ButtonSet.OK_CANCEL);
+  var ui = SpreadsheetApp.getUi(), traLoi = ui.prompt('Chọn tháng báo cáo', 'Nhập theo dạng MM-yyyy, ví dụ 11-2026:', ui.ButtonSet.OK_CANCEL);
   if (traLoi.getSelectedButton() !== ui.Button.OK) return;
-  lamMoiThongKeTheoThang(traLoi.getResponseText());
+  lamMoiThongKeTheoThang(traLoi.getResponseText(), true);
 }
-function lamMoiThongKe() {
-  var thang = Utilities.formatDate(new Date(), 'GMT+7', 'MM-yyyy');
-  return lamMoiThongKeTheoThang(thang);
-}
-function lamMoiThongKeTheoThang(thang) {
-  thang = String(thang || '').trim();
-  if (!/^\d{2}-\d{4}$/.test(thang)) { baoXong('Tháng chưa đúng dạng MM-yyyy, ví dụ 11-2026.'); return; }
-  var ss = laySS(), tenBackup = 'Backup tháng ' + thang, backup = ss.getSheetByName(tenBackup);
-  if (!backup) { baoXong('Chưa có sheet "' + tenBackup + '". Hãy kiểm tra tháng đã nhập hoặc backup tháng đó trước.'); return; }
-  var tk = ss.getSheetByName('THỐNG KÊ') || ss.insertSheet('THỐNG KÊ');
+function xemThongKeThangNay() { return lamMoiThongKeTheoThang(thangHienTaiDayBu(), false); }
+function lamMoiThongKe() { return xemThongKeThangNay(); }
+function lamMoiThongKeTheoThang(thang, daChonTay, imLang) {
+  thang = thangHopLeDayBu(thang); if (!thang) { baoXong('Tháng chưa đúng dạng MM-yyyy, ví dụ 11-2026.'); return false; }
+  var ss = laySS(), tk = ss.getSheetByName('THỐNG KÊ') || ss.insertSheet('THỐNG KÊ'), nguon = docDuLieuThongKeDayBu(ss, thang), tong = tongHopBaoCaoDongDayBu(nguon.rows), gvSet = {}, dsGV, dongGV, tongDong;
+  GV_LIST.forEach(function(gv) { gvSet[gv] = 1; }); Object.keys(tong.caTheoGV).forEach(function(gv) { gvSet[gv] = 1; });
+  dsGV = Object.keys(gvSet); dongGV = dsGV.map(function(gv) { return [gv, tong.caTheoGV[gv] || 0, tong.gioTheoGV[gv] || 0]; });
   tk.clear();
-  var data = backup.getDataRange().getValues(), tong = tongHopBaoCaoBackup(data), gvSet = {};
-  GV_LIST.forEach(function(gv) { gvSet[gv] = 1; });
-  Object.keys(tong.gioTheoGV).forEach(function(gv) { gvSet[gv] = 1; });
-  var dsGV = Object.keys(gvSet), dong = 4;
   tk.getRange(1, 1).setValue('THỐNG KÊ DẠY BÙ THÁNG ' + thang).setFontSize(14).setFontWeight('bold');
+  tk.getRange(1, 5, 5, 2).setValues([['📅 Chế độ', daChonTay ? 'Đang xem tháng đã chọn' : 'Tự theo tháng hiện tại'], ['Tháng đang xem', thang], ['📥 Nguồn', 'Backup: ' + nguon.backup + ' | Lịch đang làm: ' + nguon.lich], ['🕒 Cập nhật', Utilities.formatDate(new Date(), 'GMT+7', 'dd/MM HH:mm')], ['Tình trạng', nguon.rows.length ? 'Đã đọc ' + nguon.rows.length + ' lượt, không đếm trùng' : 'Chưa có dữ liệu tháng ' + thang]]).setBackground('#F6F3EE');
   tk.getRange(3, 1, 1, 3).setValues([['GV dạy', 'Số ca đã dạy', 'Tổng giờ thực']]).setFontWeight('bold').setBackground('#F6F3EE');
-  var dongGV = dsGV.map(function(gv) { return [gv, tong.caTheoGV[gv] || 0, tong.gioTheoGV[gv] || 0]; });
-  if (dongGV.length) tk.getRange(dong, 1, dongGV.length, 3).setValues(dongGV);
-  var tongDong = dong + dongGV.length + 2;
-  tk.getRange(tongDong, 1, 6, 2).setValues([
-    ['Tổng bé đã học', tong.daHoc], ['Bé vắng', tong.vang], ['Bé nghỉ', tong.nghi], ['Chưa chốt kết quả', tong.chuaChot],
-    ['Tổng số ca đã dạy', Object.keys(tong.caTheoGV).reduce(function(s, gv) { return s + tong.caTheoGV[gv]; }, 0)],
-    ['Tổng số giờ thực', Object.keys(tong.gioTheoGV).reduce(function(s, gv) { return s + tong.gioTheoGV[gv]; }, 0)]
-  ]);
+  if (dongGV.length) tk.getRange(4, 1, dongGV.length, 3).setValues(dongGV);
+  tongDong = 4 + dongGV.length + 2;
+  tk.getRange(tongDong, 1, 6, 2).setValues([['Tổng bé đã học', tong.daHoc], ['Bé vắng', tong.vang], ['Bé nghỉ', tong.nghi], ['Chưa chốt kết quả', tong.chuaChot], ['Tổng số ca đã dạy', Object.keys(tong.caTheoGV).reduce(function(s, gv) { return s + tong.caTheoGV[gv]; }, 0)], ['Tổng số giờ thực', Object.keys(tong.gioTheoGV).reduce(function(s, gv) { return s + tong.gioTheoGV[gv]; }, 0)]]);
   tk.getRange(tongDong, 1, 6, 1).setFontWeight('bold');
-  baoXong('Đã làm mới THỐNG KÊ tháng ' + thang + '. Giờ chỉ tính bé “Đã học”; Vắng/Nghỉ được tách riêng.');
+  var canhBao = nguon.canhBao.concat(tong.canhBao); if (canhBao.length) tk.getRange(tongDong + 8, 1).setValue('⚠️ ' + canhBao.join(' | '));
+  if (imLang !== true) baoXong('Đã làm mới THỐNG KÊ tháng ' + thang + '. Nguồn: Backup + LICH_BU; giờ chỉ tính ca có bé “Đã học”.'); return true;
 }
 
 // ===== TELEGRAM =====
