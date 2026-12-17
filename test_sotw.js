@@ -426,8 +426,8 @@ console.log('\n=== T14: Nhắc GV báo bù + gửi tin GV + trigger ===');
   const f1 = STATE.fetches.length;
   sandbox.guiTinChoGV();
   eq(STATE.fetches.length, f1 + 2, 'Gửi tin tổng hợp trước rồi 1 tin chi tiết cho GV');
-  ok(STATE.fetches[f1].text.includes('TỔNG HỢP LỊCH DẠY BÙ'), 'Tin tổng hợp được gửi trước tin chi tiết');
-  ok(STATE.fetches[STATE.fetches.length - 1].text.includes('HỌC BÙ'), 'Nội dung tin GV đúng');
+  ok(STATE.fetches[f1+1].text.includes('TỔNG HỢP LỊCH DẠY BÙ'), 'Tin tổng hợp được gửi cuối sau tin chi tiết');
+  ok(STATE.fetches[f1].text.includes('HỌC BÙ'), 'Nội dung tin GV đúng');
 
   sandbox.setupTriggerTuanBu();
   ok(lastAlert().includes('trigger'), 'Cài trigger thành công');
@@ -939,11 +939,11 @@ console.log('\n=== T32: Báo cáo tháng chỉ tính Đã học, chọn tháng =
 {
   const ss = STATE.ss; const bk = ss.insertSheet('Backup tháng 11-2026');
   bk.appendRow(['Ngày backup', 'Ca', 'Thứ', 'Giờ', 'GV dạy', 'Tên bé', 'Lớp', 'PH xác nhận', 'Đã dạy', 'Ngày học']);
-  bk.appendRow(['01/11/2026', 'T5-1', 'Thứ 5', '17h00-18h30', 'Ms. Vân', 'Bé Học', 'L1', '✅ Đi được', '✅ Đã học', '']);
-  bk.appendRow(['01/11/2026', 'T5-1', 'Thứ 5', '17h00-18h30', 'Ms. Vân', 'Bé Vắng', 'L1', '✅ Đi được', '❌ Vắng', '']);
-  bk.appendRow(['01/11/2026', 'T6-1', 'Thứ 6', '15h00-16h30', 'Mr. Ngọc', 'Bé Nghỉ', 'L2', '❌ Nghỉ', '❌ Nghỉ', '']);
+  bk.appendRow(['01/11/2026', 'T5-1', 'Thứ 5', '17h00-18h30', 'Ms. Vân', 'Bé Học', 'L1', '✅ Đi được', '✅ Đã học', '01/11/2026']);
+  bk.appendRow(['01/11/2026', 'T5-1', 'Thứ 5', '17h00-18h30', 'Ms. Vân', 'Bé Vắng', 'L1', '✅ Đi được', '❌ Vắng', '01/11/2026']);
+  bk.appendRow(['01/11/2026', 'T6-1', 'Thứ 6', '15h00-16h30', 'Mr. Ngọc', 'Bé Nghỉ', 'L2', '❌ Nghỉ', '❌ Nghỉ', '01/11/2026']);
   const t = sandbox.tongHopBaoCaoBackup(bk.getDataRange().getValues());
-  eq([t.daHoc, t.vang, t.nghi, t.gioTheoGV['Ms. Vân'], t.gioTheoGV['Mr. Ngọc'] || 0], [1, 1, 1, 1.5, 0], 'Vắng/Nghỉ tách riêng và không tính giờ');
+  eq([t.daHoc, t.vang, t.nghi, t.gioTheoGV['Ms. Vân'], t.gioTheoGV['Mr. Ngọc'] || 0], [2, 1, 1, 1.5, 0], 'Tính theo PH, liệt kê Vắng riêng và Nghỉ không tính giờ');
   sandbox.lamMoiThongKeTheoThang('11-2026');
   ok(String(sheet('THỐNG KÊ').getRange(1, 1).getValue()).includes('11-2026'), 'Báo cáo dùng tháng được chọn');
   ok(String(sheet('THỐNG KÊ').getDataRange().getValues().flat().join(' ')).includes('Bé vắng'), 'Báo cáo hiện số bé vắng');
@@ -1296,7 +1296,7 @@ console.log('\n=== T50: Tin GV luôn dùng bản tài liệu đã chốt ===');
   ok(String(lich.getRange(2,8).getValue()).includes('kiem-tra-moi') && String(lich.getRange(2,13).getValue()).includes('Foods'), 'Chốt GV đồng bộ tài liệu mới từ BAO_BU sang LICH_BU');
   eq(lich.getRange(2,9).getValue(), '✅ Đi được', 'Đổi tài liệu không làm mất PH xác nhận');
   sandbox.guiTinChoGV();
-  const sent = STATE.fetches[STATE.fetches.length - 1].text;
+  const sent = STATE.fetches[STATE.fetches.length - 2].text;
   ok(sent.includes('kiem-tra-moi') && sent.includes('Foods') && !sent.includes('old-family'), 'Telegram gửi đúng bản tài liệu vừa chốt');
   lich.getRange(2,8).setValue('https://canva.link/sua-sau-chot');
   sandbox.guiTinChoGV();
@@ -1325,7 +1325,7 @@ console.log('\n=== T51: Xung đột tài liệu và tin cập nhật cần xác 
   eq(STATE.fetches.length, 2, 'Huỷ gửi cập nhật không tạo Telegram mới');
   STATE.confirms.push(true); sandbox.guiTinChoGV();
   eq(STATE.fetches.length, 4, 'Gửi cập nhật có tin tổng hợp rồi tin chi tiết');
-  ok(STATE.fetches[3].text.includes('nguon-2') && !STATE.fetches[3].text.includes('quan-ly'), 'Tin cập nhật dùng đúng nguồn BAO_BU');
+  ok(STATE.fetches[2].text.includes('nguon-2') && !STATE.fetches[2].text.includes('quan-ly'), 'Tin cập nhật dùng đúng nguồn BAO_BU');
 }
 
 console.log('\n=== T52: Tin tổng hợp và xem trước Telegram ===');
@@ -1335,8 +1335,8 @@ console.log('\n=== T52: Tin tổng hợp và xem trước Telegram ===');
     {ten:'Bé Thiếu',lop:'L2',link:'',ghiChu:'Ghi chú có sẵn'}
   ]}]}};
   const tong=sandbox.taoTinTongHopGV(g);
-  ok(tong.includes('Thứ 5 | 17h30 - 19h00 | Ms. Vân | Bé Đủ | L1 | Đủ'), 'Tin tổng hợp có một dòng gọn đủ 6 cột cho bé đủ tài liệu');
-  ok(tong.includes('Thứ 5 | 17h30 - 19h00 | Ms. Vân | Bé Thiếu | L2 | ⚠️ Thiếu Link Canva'), 'Tin tổng hợp ghi cảnh báo thiếu ngay trong cùng dòng');
+  ok(tong.includes('Thứ 5 | 17h30 - 19h00 | Ms. Vân | Bé Đủ | L1 | (chưa xác nhận)'), 'Tin tổng hợp có một dòng gọn đủ 6 cột cho bé đủ tài liệu');
+  ok(tong.includes('Thứ 5 | 17h30 - 19h00 | Ms. Vân | Bé Thiếu | L2 | (chưa xác nhận) | ⚠️ Thiếu Link Canva'), 'Tin tổng hợp ghi cảnh báo thiếu ngay trong cùng dòng');
   eq(sandbox.taoCacTinTongHopGV(g, 90).length, 2, 'Tin tổng hợp dài được tách theo dòng bé, không cắt ngang');
 }
 
@@ -1482,7 +1482,7 @@ console.log('\n=== T57: Thống kê tháng — lịch sống + Backup, ngày h�
   const d12 = sandbox.docDuLieuThongKeDayBu(STATE.ss, '12-2026');
   const t12 = sandbox.tongHopBaoCaoDongDayBu(d12.rows);
   eq(d11.rows.length, 1, 'Ngày học 30/11 trong tab Backup tháng 12 vẫn thuộc tháng 11');
-  eq([t12.daHoc, t12.vang, t12.caTheoGV['Ms. Vân'], t12.gioTheoGV['Ms. Vân']], [2,1,1,1.5], 'Lịch sống thắng Backup trùng; 2 bé chung ca chỉ tính 1 ca và 1.5 giờ');
+  eq([t12.daHoc, t12.vang, t12.caTheoGV['Ms. Vân'], t12.gioTheoGV['Ms. Vân']], [3,1,2,3], 'Lịch sống thắng Backup trùng; PH Đi được vẫn tính và cảnh báo xung đột');
   eq([sandbox.tinhSoGio('17h30–19h00'), sandbox.tinhSoGio('17:30 - 19:00'), sandbox.tinhSoGio('19:00-17:30')], [1.5,1.5,null], 'Đọc cả giờ h/:, giờ kết thúc sớm được báo lỗi');
   sandbox.lamMoiThongKeTheoThang('12-2026', true);
   const tk = sheet('THỐNG KÊ').getDataRange().getValues().flat().join(' ');
@@ -1491,6 +1491,78 @@ console.log('\n=== T57: Thống kê tháng — lịch sống + Backup, ngày h�
   ok(String(sheet('THỐNG KÊ').getRange(1,1).getValue()).includes('01-2027') && sheet('THỐNG KÊ').getDataRange().getValues().flat().join(' ').includes('Chưa có dữ liệu tháng 01-2027'), 'Tháng trống vẫn thay đúng tiêu đề, không giữ bảng tháng cũ');
 }
 
+{
+  const rows = ['A','B','C'].map((ten,i)=>({ten,lop:'L1',ngayHoc:'31/12/2026',gv:i===1?' ms.   vân ':'Ms. Vân',gio:i===1?'15:00-16:30':'15h00–16h30',ca:'CA'+i,ph:'✅ Đi được',ketQua:''}));
+  rows.push({ten:'Nghỉ',ngayHoc:'31/12/2026',gv:'Ms. Vân',gio:'15h00-16h30',ph:'❌ Nghỉ'});
+  const t=sandbox.tongHopBaoCaoDongDayBu(rows);
+  eq([t.daHoc,t.nghi,Object.values(t.caTheoGV).reduce((a,b)=>a+b,0),Object.values(t.gioTheoGV).reduce((a,b)=>a+b,0)],[3,1,1,1.5],'Đi được tương lai đủ tính; mã ca/định dạng giờ/tên GV không cộng đôi');
+  const conflict=sandbox.tongHopBaoCaoDongDayBu([{...rows[0],ketQua:'❌ Vắng'}]);
+  eq(conflict.daHoc,1,'PH Đi được vẫn là cơ sở tính khi có xung đột cần đối soát');
+  ok(conflict.canhBao.join(' ').includes('A') && conflict.canhBao.join(' ').includes('Vắng'),'Liệt kê đúng bé có PH/kết quả xung đột');
+}
+
+{
+  const ss=new MockSS(), b=ss.insertSheet('Backup tháng 12-2026'), l=ss.insertSheet('LICH_BU');
+  const h=['Ngày Backup','Ca','Thứ','Giờ','GV dạy','Tên bé','Lớp','PH xác nhận','Đã dạy','Ngày học'];
+  b.appendRow(h); l.appendRow(h);
+  b.appendRow(['17/12/2026','OLD','Thứ 6','15h00-16h30','Ms. Vân','Bé A','L1','✅ Đi được','','18/12/2026']);
+  l.appendRow(['17/12/2026','NEW','Thứ 6','15:00-16:30','Ms. Vân','Bé A','L1','❌ Nghỉ','','18/12/2026']);
+  b.appendRow(['17/12/2026','OLD','Thứ 6','15h00-16h30','Ms. Vân','Thiếu ngày','L1','✅ Đi được','','']);
+  const before=JSON.stringify([b.rows,l.rows]), d=sandbox.docDuLieuThongKeDayBu(ss,'12-2026');
+  eq(d.rows.length,1,'Gộp đúng buổi dù mã ca/định dạng giờ khác; lịch sống thắng');
+  eq(d.rows[0].ph,'❌ Nghỉ','Bản hiện hành giữ trạng thái mới');
+  ok(d.canhBao.join(' ').includes('Thiếu ngày'),'Thiếu ngày được liệt kê, không biến mất im lặng');
+  eq(JSON.stringify([b.rows,l.rows]),before,'Đối soát nguồn chỉ đọc');
+}
+{
+  eq(sandbox.tinhSoGio('lỗi 15h00-16h30 phần dư'),null,'Giờ có rác không được âm thầm chấp nhận');
+  const t=sandbox.tongHopBaoCaoDongDayBu([
+    {ten:'A',ngayHoc:'10/12/2026',gv:'Ms. Vân',gio:'17:30-19:00',ph:'✅ Đi được'},
+    {ten:'B',ngayHoc:'10/12/2026',gv:'Ms. Vân',gio:'18:00-19:30',ph:'✅ Đi được'}]);
+  eq([t.caTheoGV['Ms. Vân'],t.gioTheoGV['Ms. Vân']],[2,3],'Hai khung giao nhau giữ riêng, không tự gộp');
+  ok(t.canhBao.join(' ').includes('giao giờ'),'Cảnh báo hai ca giao một phần');
+}
+// Approved real-workbook date representation must not fall back to backup date.
+{
+  eq(sandbox.ngayDayBuThanhChuoi('Thu Dec 03 2026 00:00:00 GMT+0700 (Giờ Đông Dương)'), '03/12/2026', 'Đọc Ngày học dạng JavaScript đã lưu trong Backup thật');
+  const d = sandbox.docDongThongKeDayBu(['Ngày Backup','Tên bé','Ngày học'], ['17/12/2026','Bé thiếu ngày',''], 'Backup');
+  eq(d, null, 'Không đoán Ngày Backup khi thiếu ngày dạy');
+}
+
+{
+  const g={'Ms. Vân':{cas:[{ma:'X',ngayHoc:'18/12/2026',thu:'Thứ 6',gio:'15:00-16:30',bes:[{ten:'Bé Nghỉ',lop:'L1',ph:'❌ Nghỉ',link:'',ghiChu:''}]}]}};
+  const text=sandbox.taoTinTongHopGV(g);
+  ok(text.includes('Ngày Dạy | Thứ | Giờ | GV dạy | Tên bé | Lớp | PH xác nhận'),'Bản copy đủ 7 cột đúng thứ tự');
+  ok(text.split('\n').some(x=>x.includes('18/12/2026 | Thứ 6 | 15:00-16:30 | Ms. Vân | Bé Nghỉ | L1 | ❌ Nghỉ')&&x.includes('Thiếu Link Canva')),'Ngày, Nghỉ và cảnh báo trên cùng dòng bé');
+}
+{
+  function seedGui(ph) {
+    STATE.ss=new MockSS();STATE.fetches.length=0;STATE.alerts.length=0;STATE.confirms.length=0;
+    const b=STATE.ss.insertSheet('BAO_BU'),l=STATE.ss.insertSheet('LICH_BU');
+    b.appendRow(['Ngày báo','GV báo','Lớp','Tên bé','Trình độ','Link Canva','Trạng thái','Ca xếp','Ghi chú']);
+    b.appendRow(['17/12/2026','GV nguồn','L1','Bé trạng thái','SP1','https://slide','','T4-1 | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh','Ôn bài']);
+    l.appendRow(['Ca','Thứ','Giờ','GV dạy','Tên bé','Lớp','Trình độ','Link Canva','PH xác nhận','Tin nhắn PH','Tin nhắn GV','Đã dạy','Ghi chú','Ngày học','Đã gửi GV lúc','Đã chốt lịch lúc','Ca xếp (chọn)','Mã buổi']);
+    sandbox.taoCaiDatCaDayBu(STATE.ss);
+    const ma=sandbox.layMaBuoiBao(STATE.ss,b.getRange(2,1,1,9).getValues()[0]);
+    l.appendRow(['T4-1','Thứ 4','17h30 - 19h00','Mr. Đức Anh','Bé trạng thái','L1','SP1','https://slide',ph,'','','','Ôn bài','23/12/2026','','','T4-1 | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh',ma]);
+    sandbox.chotLichTaoTinGV();return l;
+  }
+  let l=seedGui('❌ Nghỉ');sandbox.guiTinChoGV();
+  eq(STATE.fetches.length,2,'Bé Nghỉ vẫn được chốt/gửi trong ngữ cảnh GV');
+  ok(STATE.fetches.every(f=>f.text.includes('❌ Nghỉ')),'Chi tiết và báo cáo cuối đều ghi Nghỉ');
+  sandbox.chotLichTaoTinGV();sandbox.guiTinChoGV();eq(STATE.fetches.length,2,'Chốt lại không thay đổi là no-op, không gửi trùng');
+  const before=JSON.stringify(l.rows), count=STATE.fetches.length;sandbox.xemTruocTinGV();
+  eq([JSON.stringify(l.rows),STATE.fetches.length],[before,count],'Xem trước không sửa lịch/không gửi');
+  l=seedGui('❌ Nghỉ');l.getRange(2,17).setValue('OLD | Thứ 4 | 17h30 - 19h00 | Mr. Đức Anh');
+  eq(sandbox.kiemTraLichCuoiTruocGui(STATE.ss,l).length,0,'Nghỉ không chiếm sức chứa hoặc bị chặn bởi ca đã tắt');
+  l=seedGui('✅ Đi được');STATE.failFetchAt=1;sandbox.guiTinChoGV();
+  eq(STATE.fetches.length,1,'Chi tiết lỗi không gửi báo cáo hoàn tất');
+  eq(l.getRange(2,15).getValue(),'','Chi tiết lỗi không ghi marker thành công');
+  STATE.failFetchAt=0;sandbox.guiTinChoGV();eq(STATE.fetches.length,1,'Phản hồi không chắc chắn chặn retry để tránh trùng');
+  l=seedGui('✅ Đi được');STATE.failFetchAt=2;sandbox.guiTinChoGV();
+  ok(!!l.getRange(2,15).getValue(),'Báo cáo cuối lỗi vẫn giữ marker chi tiết đã gửi');
+  STATE.failFetchAt=0;sandbox.guiTinChoGV();eq(STATE.fetches.length,2,'Báo cáo cuối lỗi không gây gửi lại chi tiết');
+}
 console.log('\n============================');
 console.log(`PASS: ${PASS}  FAIL: ${FAIL}`);
 process.exit(FAIL > 0 ? 1 : 0);
