@@ -1869,7 +1869,7 @@ function chotLichTaoTin() {
     var tinPH = 'Dạ em chào chị, em xin thông báo lịch học bù cho bé ' + r[4] + ':\n'
       + '• Thời gian: ' + r[1] + ' ngày ' + ngayHoc + ' lúc ' + r[2] + '\n'
       + 'Dạ thời gian này chị có sắp xếp đưa bé đến Trung tâm học bù được không ạ?\n'
-      + 'Nhờ chị xác nhận giúp em trước ' + CFG.HAN_PH_XAC_NHAN + ' nhé!\nEm cám ơn chị ạ.';
+      + 'Nhờ chị kiểm tra và phản hồi giúp em sớm để Trung tâm tiện sắp xếp lớp cho bé nha chị. Em cảm ơn chị nhiều ạ.';
     var ghiChu = String(r[12] || '').trim();
     var tinGV = '📚 [' + r[1] + ' ' + r[2] + '] ' + r[3] + ' dạy bù: bé ' + r[4]
       + ' (' + r[5] + ' - ' + r[6] + '). Slide: ' + (r[7] || '(chưa có link)')
@@ -2794,7 +2794,7 @@ function chotBaoBuTaoLichTinPH() {
       lich.getRange(pos,1,1,8).setValues([[ca.ma,ca.thu,ca.gio,ca.gv,ten,b[2],b[4],b[5]]]);
       lich.getRange(pos,9).setValue('Chờ Ms. Vân Anh'); lich.getRange(pos,13).setValue(b[8]||''); lich.getRange(pos,14).setValue(ngay); lich.getRange(pos,17).setValue(ca.nhan); p=pos;
     } else { lich.appendRow([ca.ma,ca.thu,ca.gio,ca.gv,ten,b[2],b[4],b[5],'Chờ Ms. Vân Anh','','','',b[8]||'',ngay,'','',ca.nhan,maBuoi]); p=lich.getLastRow(); }
-    var tin='Dạ em chào chị, em xin thông báo lịch học bù cho bé '+ten+':\n• Thời gian: '+ca.thu+' ngày '+ngay+' lúc '+ca.gio+'\nDạ thời gian này chị có sắp xếp đưa bé đến Trung tâm học bù được không ạ?\nNhờ chị xác nhận giúp em trước '+CFG.HAN_PH_XAC_NHAN+' nhé!\nEm cám ơn chị ạ.';
+    var tin='Dạ em chào chị, em xin thông báo lịch học bù cho bé '+ten+':\n• Thời gian: '+ca.thu+' ngày '+ngay+' lúc '+ca.gio+'\nDạ thời gian này chị có sắp xếp đưa bé đến Trung tâm học bù được không ạ?\nNhờ chị kiểm tra và phản hồi giúp em sớm để Trung tâm tiện sắp xếp lớp cho bé nha chị. Em cảm ơn chị nhiều ạ.';
     lich.getRange(p,10).setValue(tin); lich.getRange(p,11).clearContent(); lich.getRange(p,15).clearContent(); lich.getRange(p,16).setValue('PH: '+luc);
     bao.getRange(r+1,7).setValue('Đã chốt chờ PH'); dem++;
   }
